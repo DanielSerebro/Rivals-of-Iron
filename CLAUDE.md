@@ -13,8 +13,9 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 | 0 | Scaffold | done | `wp0-scaffold` | Manuscript title screen; web, single file, dev file and `RivalsOfIron.exe` build. |
 | 1 | Rules core | done, reviewed | `wp1-rules` | R1–R22, R31–R36 pass; 8 maps pass; 10,000 checked random games end cleanly; bench far inside budget (see Performance). |
 | 2 | Effects | done | `main` (commit "w2") | R1–R36 all pass; every verb, trigger, `on` and Oath has a test (`tools/tests/effects.test.mjs`). Its readings (16–30) are confirmed. |
-| 3 | Sim + baseline AI | **done, uncommitted** (working tree on `main`) | | `js/ai.js` (random + greedy), `tools/duel-sim.js` (workers, every report), AI in the bench. Greedy beats random 99.8% (2,000 games, both seats, CHECK on); greedy vs greedy first player 50.6% ±2.2; `SCALE=10` plays 2,000/2,000 greedy games action for action like ×1; 87 tests, 8 maps, 10,000 checked random games clean; bench within baseline. **Engine API now frozen** (see "Engine API changes in WP3"). |
-| 4–17 | | not started | | WP4 (board) is next in lane A; WP5/6/7 can start in parallel (PLAN "Running sessions side by side"). |
+| 3 | Sim + baseline AI | done | `main` (commit "wp3") | `js/ai.js` (random + greedy), `tools/duel-sim.js` (workers, every report), AI in the bench. Greedy beats random 99.8% (2,000 games, both seats, CHECK on); greedy vs greedy first player 50.6% ±2.2; `SCALE=10` plays 2,000/2,000 greedy games action for action like ×1; 87 tests, 8 maps, 10,000 checked random games clean; bench within baseline. **Engine API now frozen** (see "Engine API changes in WP3"). |
+| 4 | Board + HUD | **done, uncommitted** (working tree on `main`) | | Playable in the browser: setup (map picker, random test decks, Squire/Knight) → match (layered canvas board, HUD, hand, clash preview and close-up, event queue) → result, Hotseat and vs AI. Mouse, keyboard and pad. 92 tests (5 new in `look.test.mjs`, incl. the hidden-info leak test), 8 maps, bench within baseline, `build --web` passes. |
+| 5–17 | | not started | | WP5/6/7 can start in parallel (PLAN "Running sessions side by side"). |
 
 ### Deviations from the plan
 - **WP0 pulled in from WP1:** `MAPS` and `RULINGS` text went into `data.js` during the scaffold so the title could count them.
@@ -26,6 +27,10 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 - **No branch or commit for WP2:** the start brief asked for a `wp2-effects` branch and a commit, but the "No git writes" rule (Repo notes, memory) wins. The user committed it by hand on `main` ("w2").
 - **WP3 extras:** `AI.explain(view)` (every candidate's score, for the dev panel and tuning), `tools/tests/ai.test.mjs`, `tools/serve.mjs` (the preview server now takes the port the preview assigns, so a second session on 8780 no longer breaks it), a `--save-new` bench flag. Squire/Knight exist only as time-limit presets of greedy (50 / 250 ms); their mistakes, replies and bluffing are WP9.
 - **SCALE found two roundings** (`ceil(A / ironWill)` and the Leader Cost's `ceil`) that played differently at ×10. Both now round up to a multiple of a new knob `BAL.statStep` (1; SCALE sets it to k). At scale 1 nothing changes. See reading 31.
+
+- **WP4 extras:** a pure `js/look.js` layer between the view and the screen (so the leak test runs in Node), gamepad (`js/pad.js`: cheap, so it came now), dev panel "AI plays me", "slow", "copy replay" and "enemy Resolve 1". House colours (`HOUSES`) and UI timings (`UI_T`) in `data.js`.
+- **WP4 left out (for later WPs):** undo, the threat overlay (squares the enemy can reach), card art (glyphs and house colours stand in), sound, settings screen (the in-match menu has speed, close-ups, shake and "confirm end turn"). The AI thinks on the main thread: Knight's 250 ms limit is a per-turn budget, so a turn can hold one frame for up to that long; a worker comes with WP9/WP10.
+- **WP4: no engine API change.** The clash preview steps a copy of `AI.determinize(view)` with the real `Rules.step` (`Look.preview`), so it's exact without a new export. `tools/load.mjs` also loads `look.js` (exports `Look`, `UI_T`, `HOUSES`).
 
 ### Engine API changes in WP3 (the API is frozen from here; later changes get a note here)
 - `Rules.view(s, p)`: each player's `p[q].rmax` (starting Resolve, public), and **every** unit with Arms carries `arc` (its Arms card index; before, only veiled enemy units did). Both are public information the AI and the HUD need.
@@ -91,8 +96,8 @@ Readings picked where the plan was unclear. **All of 1–31 are confirmed by the
 ## Architecture
 
 Plain `<script>` files sharing globals. **Load order matters** (`index.html`):
-`dev → version → data → cards → rules → ai → save → ui → main` (board, fx, net, icons, audio, pad, coach arrive with their WPs).
-Node tools load `data.js`, `cards.js`, `rules.js` and `ai.js` into a fresh `vm` context through `tools/load.mjs` (`loadGame({ tune, dir })`), so every tool runs the real engine. Arrays from that context have another `Array` prototype: in tests compare with `[...x]` or lengths, not `deepStrictEqual` on raw engine arrays.
+`dev → version → data → cards → rules → ai → look → save → board → hud → play → pad → ui → main` (fx, net, icons, audio, coach arrive with their WPs).
+Node tools load `data.js`, `cards.js`, `rules.js`, `ai.js` and `look.js` into a fresh `vm` context through `tools/load.mjs` (`loadGame({ tune, dir })`), so every tool runs the real engine. Arrays from that context have another `Array` prototype: in tests compare with `[...x]` or lengths, not `deepStrictEqual` on raw engine arrays.
 
 | File | Global(s) | Role |
 |---|---|---|
@@ -102,6 +107,11 @@ Node tools load `data.js`, `cards.js`, `rules.js` and `ai.js` into a fresh `vm` 
 | `js/cards.js` | `CARDS` (+ row helpers `K`, `L`, `S`, `E`, `A`) | Card data: the 67-card test set (40 knights, 9 Snares, 12 Edicts, 6 Arms; 41 carry effects, counting Charge). The ability vocabulary is documented at the top. |
 | `js/rules.js` | `Rules` | The pure rules engine: no DOM, no timers, no `Math.random`. |
 | `js/ai.js` | `AI` | Players that see only `Rules.view`: `AI.player('random' \| 'greedy' \| 'squire' \| 'knight', { ms, seed, beam, noise })` → `{ act(view) }`; `AI.explain`, `AI.determinize`, `AI.evaluate`. No DOM, no timers (a clock for the limit). |
+| `js/look.js` | `Look` | Pure (no DOM): everything the screen shows, worked out from `Rules.view` only. `det(view)`, `legal(view, d)`, `scene(view, d, acts)` (units, players, hand), `targets(view, acts, sel)`, `preview(view, d, engage)`, `breakdown`, card and event text. Loaded in Node for the tests and bench. |
+| `js/board.js` | `Board` | The war-table canvas board (see "Board and HUD"). Draws only what `Look.scene` and `Play`'s marks give it. |
+| `js/hud.js` | `HUD` | Stage DOM built once: player panels (Resolve bar, Command candles, counts, Barrow), turn, log, inspect, clash preview, action buttons, end turn, hand, clash close-up, banners, floaters, dialogs, Hotseat curtain. |
+| `js/play.js` | `Play`, `Queue` | The match controller: the only holder of the real state (`Play.truth`), input, selection, the event queue, AI turns, Hotseat, result. |
+| `js/pad.js` | `Pad` | Gamepad → the same key events as the keyboard; polls only while a pad is connected. |
 | `js/save.js` | `Store`, `Save` | Spillover's Store (localStorage on the web, files on desktop, `.bak` / `.broken`). Keys `rivals.*`, `rivals-dev.*`, `rivals-demo.*`. |
 | `js/ui.js` | `UI`, `$`, `esc` | Screens: `UI.show(name)` calls `render_<name>` for `#scr-<name>`. No rules logic. |
 | `js/main.js` | | Boot. |
@@ -110,6 +120,15 @@ Conventions:
 - **Every number lives in `BAL`.** No rules logic in UI code; the UI sends actions to `Rules.apply` and animates the events it returns.
 - Big windows: `UI.applyZoom()` sets `--uz` (1–1.8 from the window vs 1280×720); menus `zoom` with it.
 - Menus are an illuminated manuscript (cream vellum, gilt, red rubrics); dark mode (`html.menu-dark`, default) is the same by candlelight.
+
+## Board and HUD (WP4)
+
+**UI ↔ engine flow.** `Play.truth` is the real state and nothing else holds it. Input → an action from `Look.legal(view)` → `Rules.apply(truth, action)` → `Rules.viewEvents(…, viewer)` → `Queue.play(events)` animates them in order (each handler moves board units / HUD numbers and returns how long it takes) → `Play.refresh()`: `view = Rules.view(truth, viewer)` → `Look.det` / `Look.legal` / `Look.scene` → `Board.sync(scene)`, `HUD.sync(…)`, hand, marks. The refresh at the end makes the screen exact whatever the animations did, so a skipped or broken animation can never leave it wrong. AI turns: `aiStep` asks `AI.player(...).act(view)` for one action, applies it, plays its events, then the next (`UI_T.aiPause` between). Hotseat: at a seat change the hand hides and a curtain asks the next player to take the seat; the board flips so each player's back row is at the bottom.
+- **Hidden info:** board.js, hud.js and look.js never see the real state (a test greps for it); `look.test.mjs` scrambles everything hidden in 120 positions for both players and checks scene, targets and previews come out identical.
+- **Board** (`js/board.js`): four stacked canvases: terrain (drawn once per board, or when terrain changes), marks (selection, targets, Banner range, Muster ring, engage arrows, via numbers, cursor), units (cards from cached face bitmaps keyed by card / stats / stance / side, so a redraw is a few `drawImage`s), fx (particles, flashes). Each layer redraws only when marked dirty; the rAF loop runs only while a tween, particle, flash or shake is alive, so an idle board draws **0 frames**. Units carry display positions (`fr`/`fc`, float row/col) that tweens move (`moveUnit` hop / gallop / fly / push, `flipUnit`, `removeUnit`, `jolt`, `glow`, `paintSq`, `shake`). `Board.stats` counts frames and draws per layer and the frame time (the dev perf overlay shows them).
+- **Clash preview:** hovering an engage target shows exact numbers and the R13 breakdown (`Look.preview` runs the real engine on a copy of the determinized view); a veiled defender shows only the attacker's side ("Veiled: unknown"). The close-up on commit shows both cards, every modifier chip in order, the totals and the result, with a hit-stop.
+- **Input:** click / drag from hand / right-click cancel; keyboard arrows (cursor), Enter/Space, Esc, Tab (next card that can act), 1–5 / `[` `]` (hand), L, U/S/C (unveil, stance, cast), 1–9 to pick the via square, E, F (speed), ? (keys), Shift (fast-forward). Engages with several possible `via` squares ask which (numbered). R9 (Leader onto its own card) and ending a turn with knights that can still act ask first.
+- **Timings** are `UI_T` in `data.js`; speed 1×, 2× or instant (F, or the menu); AI turns play at `UI_T.aiSpeed`; any animation is skippable (click, Space, Enter, Esc).
 
 ## Rules engine (`js/rules.js`)
 
@@ -153,6 +172,7 @@ node tools/bench.mjs                   # vs tools/bench-baseline.json, fails if 
 - **Reports:** side and seat win rates, first-player win rate with ±95% (flags 50 ±3 and ±5), turns (avg/median/min/max), R35 timeouts, endings (Resolve, checkmate, deck-out, turn limit), clashes and direct hits per game, Counter-stance clash wins, triangle rate and the favoured side's wins, Snares set and sprung, AI time per turn; then per Leader (win rate vs Leader Cost and a fitted line, ⚠ over 58%), by Leader domain and class, by deck domain (the domain with the most knights; ⚠ over 55%), a deck-domain matchup grid, and per card win rate when drawn / when played with a "DC off" estimate: the knights' fitted pp-per-DC-point line is the exchange rate for every kind, each kind keeps its own level, ⚠ when 5+ DC off and 2+ standard errors. Per-card numbers mean something only when both sides run the same AI.
 - **SCALE=k** is a TUNE snippet (in duel-sim.js) that multiplies `STAT_KNOBS`, every card's Might/Counter/DC overrides, buff and destroy-max numbers, Oath weights and `AI_W.unit`.
 - `tools/tests/helpers.mjs`: `blank({ leaders })` is a match on an all-Open-Field board with only the Leaders (D1, D7), Player 1 to act. Both Leaders are the Oath-free `wd_outlaw` unless `leaders: [p1Card, p2Card]` says otherwise. Build positions with `R.dev.place(s, cardId, owner, 'C3', { veiled, stance, arms })`. `trimHand(s, p, k)` makes room in a hand for draws.
+- `tools/tests/look.test.mjs` (WP4): the hidden-info leak test, `Look.legal` = `Rules.legal`, the clash preview = what the engine then does, and a source guard that the drawing files never reach `Play.truth`.
 - A ruling's test has its id at the start of its name (`'R11 …'`); a meta-test fails if any `RULINGS` id has none.
 - `tools/tests/effects.test.mjs`: one test per verb (`'verb buff: …'`), Snare trigger (`'trigger near: …'`), `on` (`'on fall: …'`) and Oath (`'Oath smite: …'`); a meta-test fails if any word in `Rules.VOCAB` or `OATHS` has none. A new verb or Oath needs its test.
 - Shell note: `node --test tools/tests/` doesn't find the folder on Windows; use the quoted glob.
@@ -167,6 +187,10 @@ Budgets in PLAN "Performance and optimization". The baseline (`tools/bench-basel
 | Random games, one core | 1,660/s (WP1) | ~2,000/s | ≥ 100/s |
 | Greedy AI, whole turn (no limit) | 7.2 ms (WP3) | 7.2 ms | < 50 ms (Squire's limit) |
 | Greedy AI, per action | 1,537 µs (WP3) | ~1,540 µs | < 10 ms |
+| Board refresh, pure part (`look_refresh_us`: view → determinize → legal → scene) | 9 µs (WP4) | 9 µs | < 2 ms |
+| Clash preview (`look_preview_us`) | 6.9 µs (WP4) | ~6 µs | < 1 ms |
+
+**WP4 profiling (browser, dev perf overlay and `Board.stats`).** Canvas drawing can't run in Node, so the bench measures only the pure part; the canvas was profiled in the preview at 1280×720: a whole clash (select, preview, commit, close-up, fall, damage, Resolve bar) took **no long tasks**, the longest board frame was **0.8 ms** (2.7 ms worst seen, the first frame of a match that draws the terrain), the terrain layer was drawn **once** per match, and an idle board drew **0 frames** over 2 s. Card faces: about 10 cached bitmaps a match. Re-run with the perf overlay (dev panel → perf) after big board changes; a hidden browser pane throttles rAF, so read frame pacing only with the window visible.
 
 The WP3 AI figures were added with `--save-new` (the rules figures stay WP1's). They were first saved at 6.1 ms before a fix that made the AI play its Arms (more actions a turn), then re-saved once; that's the only rebaseline. Sim speed: ~45 greedy-vs-greedy games/s on 19 workers, ~140/s greedy vs random, ~1,440/s random vs random.
 

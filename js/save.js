@@ -54,7 +54,7 @@ const Save = {
   meta: null,
   defaults() {
     return {
-      settings: { sound: true, master: 0.8, music: 0.6, sfx: 0.8, dark: true, speed: 1, shake: true },
+      settings: { sound: true, master: 0.8, music: 0.6, sfx: 0.8, dark: true, speed: 1, shake: true, closeups: true, confirmEnd: true, reduced: false },
       stats: { matches: 0, wins: 0, losses: 0 },
       decks: [],
     };

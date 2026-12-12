@@ -6,5 +6,8 @@
   "node": "v24.12.0",
   "ai_turn_ms": 7.2,
   "ai_action_us": 1537,
-  "added_2026-12-12": "ai_turn_ms, ai_action_us"
+  "added_2026-12-12": "ai_turn_ms, ai_action_us (WP3)",
+  "look_refresh_us": 9,
+  "look_preview_us": 6.9,
+  "added_wp4": "look_refresh_us, look_preview_us"
 }

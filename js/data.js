@@ -224,3 +224,39 @@ const RULINGS = [
   { id: 'R35', q: 'Online timing', a: 'A turn timer. Running out ends your turn. Three timeouts in a row is a forfeit. A disconnect pauses the match for the reconnect window, then it\'s a forfeit. Conceding is always allowed.' },
   { id: 'R36', q: 'Deck legality', a: 'Exactly N cards, at most 3 copies (1 of a Legendary), and the deck\'s DC plus the Leader\'s Leader Cost within the cap. The Leader card may also appear in the deck, and counts as one of its copies.' },
 ];
+
+/* ---------- UI timings (js/board.js, js/hud.js, js/play.js), in ms at 1× speed. Not rules: the sim never reads them. ---------- */
+// PLAN "Motion rules": most motions 150–400 ms, only the big moments pause. Speed 2× halves them, instant skips them.
+const UI_T = {
+  gap: 60,            // pause between two events
+  hop: 120,           // a move, per square (foot); Mounted gallop a little faster
+  gallop: 95,
+  fly: 300,           // a flyer's arc, whole move
+  push: 170,
+  muster: 300,        // drops into its stand
+  unveil: 260,        // flips over
+  stance: 200,        // the stand turns 90°
+  fall: 420,          // leaves the board for the Barrow
+  acted: 220,         // a veiled enemy card did something you can't see
+  floater: 1100,      // a number or word floating up
+  callout: 900,       // a card or Oath name, held
+  damage: 450,        // the Resolve bar drains; the pale ghost bar follows after this
+  ghost: 600,
+  clashIn: 240,       // the clash close-up: cards slide in
+  clashChip: 150,     // per modifier chip
+  clashHold: 520,     // the result, held
+  clashOut: 200,
+  hitStop: 90,        // freeze on impact (+ per point of damage, up to hitStopMax)
+  hitStopPer: 6,
+  hitStopMax: 140,
+  turnBanner: 900,    // "Your turn" banner
+  terrain: 380,       // a square repainted
+  aiPause: 160,       // between two of the AI's actions
+  aiSpeed: 2,         // AI turns play at this speed (PLAN "Motion rules": 2× by default)
+  shake: 260,
+};
+// The two houses (PLAN "Heraldry"): field, metal and charge, for pennants, card backs and banners. Player 1, Player 2.
+const HOUSES = [
+  { name: 'House Azure', field: '#2b4f8e', metal: '#e3c15b', charge: 'tower' },
+  { name: 'House Gules', field: '#8e2626', metal: '#e6e1d3', charge: 'rose' },
+];
