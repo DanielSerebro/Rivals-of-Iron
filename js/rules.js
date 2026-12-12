@@ -38,6 +38,8 @@ const Rules = (() => {
   const FOE_OATH = { dread: 1, chains: 1, smite: 1 };
   const ALL_MASK = 0x3f7f;                                 // domain bits 0–6, class bits 8–13
   const NONE = [];
+  // "whole numbers only, round up" (PLAN "Number scale"): up to a multiple of BAL.statStep, the smallest stat step (1; SCALE=k makes it k)
+  const roundUp = x => Math.ceil(x / BAL.statStep) * BAL.statStep;
 
   /* ---------- cards: prepared from CARDS into numeric fields ---------- */
   let C = [];                 // prepared cards, same index as CARDS
@@ -133,7 +135,7 @@ const Rules = (() => {
     if (c.k !== 'K') return Infinity;
     let sum = BAL.leaderBase;
     for (const o of c.oaths) sum += OATHS[o.id].w * (o.all ? BAL.scopeAll : o.scope.length >= 2 ? BAL.scope2 : BAL.scope1);
-    return Math.ceil(sum);
+    return roundUp(sum);
   }
 
   /* ---------- board geometry (cached per board size) ---------- */
@@ -927,7 +929,7 @@ const Rules = (() => {
     if (d.k === 'L') {
       const mods = ev ? [] : null;
       let A = stat(s, a, 0, from, d, mods);
-      if (OM(s, d.o).ironwill) { const h = Math.ceil(A / BAL.ironWill); if (mods) mods.push({ src: 'ironwill', n: h - A }); A = h; }
+      if (OM(s, d.o).ironwill) { const h = roundUp(A / BAL.ironWill); if (mods) mods.push({ src: 'ironwill', n: h - A }); A = h; }
       if (ev) ev.push({ e: 'clash', a: a.id, d: d.id, leader: 1, av: A, amods: mods });
       damage(s, d.o, A, ev);
       return;
@@ -1038,7 +1040,7 @@ const Rules = (() => {
     const units = [];
     for (const u of s.units) {
       if (!u) continue;
-      if (u.o === p || !u.v) units.push({ ...u });
+      if (u.o === p || !u.v) units.push(u.ar >= 0 ? { ...u, arc: s.cards[u.ar] } : { ...u });   // arc: its Arms card (public)
       else if (u.ar >= 0) units.push({ id: u.id, o: u.o, sq: u.sq, v: 1, arc: s.cards[u.ar] });    // Arms are played openly
       else units.push({ id: u.id, o: u.o, sq: u.sq, v: 1 });      // veiled: no kind, card or stance
     }
@@ -1046,7 +1048,7 @@ const Rules = (() => {
       n: s.n, turn: s.turn, active: s.active, first: s.first, over: s.over, winner: s.winner, reason: s.reason, me: p,
       size: s.size, cap: s.cap, terrain: s.terrain.slice(), board: s.board.slice(), units,
       p: s.p.map((P, q) => ({
-        resolve: P.resolve, cmd: P.cmd, handCount: P.hand.length, deckCount: P.deck.length,
+        resolve: P.resolve, rmax: P.rmax, cmd: P.cmd, handCount: P.hand.length, deckCount: P.deck.length,
         barrow: P.barrow.map(i => s.cards[i]), leader: P.leader, mustered: P.mustered, lmoved: P.lmoved, check: P.check, timeouts: P.timeouts,
         hand: q === p ? P.hand.map(i => ({ iid: i, card: s.cards[i] })) : null,
       })),

@@ -12,9 +12,9 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 |---|---|---|---|---|
 | 0 | Scaffold | done | `wp0-scaffold` | Manuscript title screen; web, single file, dev file and `RivalsOfIron.exe` build. |
 | 1 | Rules core | done, reviewed | `wp1-rules` | R1–R22, R31–R36 pass; 8 maps pass; 10,000 checked random games end cleanly; bench far inside budget (see Performance). |
-| 2 | Effects | **done, uncommitted** (working tree on `main`) | | R1–R36 all pass (80 tests, no todos); every verb, trigger, `on` and Oath has a test (`tools/tests/effects.test.mjs`); 8 maps pass; 10,000 checked random games end cleanly; bench within baseline (faster). Its readings (16–30) are confirmed. |
-| 3 | Sim + baseline AI | next | | Greedy AI, sim reports. Random players now cast Edicts, arm knights and spring Snares, so the random-play numbers below are a smoke test only. |
-| 4–17 | | not started | | |
+| 2 | Effects | done | `main` (commit "w2") | R1–R36 all pass; every verb, trigger, `on` and Oath has a test (`tools/tests/effects.test.mjs`). Its readings (16–30) are confirmed. |
+| 3 | Sim + baseline AI | **done, uncommitted** (working tree on `main`) | | `js/ai.js` (random + greedy), `tools/duel-sim.js` (workers, every report), AI in the bench. Greedy beats random 99.8% (2,000 games, both seats, CHECK on); greedy vs greedy first player 50.6% ±2.2; `SCALE=10` plays 2,000/2,000 greedy games action for action like ×1; 87 tests, 8 maps, 10,000 checked random games clean; bench within baseline. **Engine API now frozen** (see "Engine API changes in WP3"). |
+| 4–17 | | not started | | WP4 (board) is next in lane A; WP5/6/7 can start in parallel (PLAN "Running sessions side by side"). |
 
 ### Deviations from the plan
 - **WP0 pulled in from WP1:** `MAPS` and `RULINGS` text went into `data.js` during the scaffold so the title could count them.
@@ -23,10 +23,16 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 - **Pulled forward from WP5:** the 8 maps and `tools/maps-check.mjs` (the start brief asked for them in WP1). `genMap` and the editor stay in WP5.
 - **No PWA:** the web build is for desktop browsers and itch.io, so there's no service worker or manifest (Spillover had both for phones).
 - **WP2 additions to the plan's vocabulary:** `grant` (Arms only: give a trait), a `winged` trait (flies like the Wing class; the Griffin Saddle grants it), `buff` options `stat` / `perm` / `set` (R13's "set to N"), `destroy`'s `max`, `terrain`'s `to: 'home'`, and five Snare triggers (`step engage muster near turn`) plus `lasting` / `any`. Arms are a fourth card kind (`A(...)` rows). All are documented at the top of `js/cards.js`.
-- **No branch or commit for WP2:** the start brief asked for a `wp2-effects` branch and a commit, but the "No git writes" rule (Repo notes, memory) wins. WP2 is uncommitted in the working tree on `main`.
+- **No branch or commit for WP2:** the start brief asked for a `wp2-effects` branch and a commit, but the "No git writes" rule (Repo notes, memory) wins. The user committed it by hand on `main` ("w2").
+- **WP3 extras:** `AI.explain(view)` (every candidate's score, for the dev panel and tuning), `tools/tests/ai.test.mjs`, `tools/serve.mjs` (the preview server now takes the port the preview assigns, so a second session on 8780 no longer breaks it), a `--save-new` bench flag. Squire/Knight exist only as time-limit presets of greedy (50 / 250 ms); their mistakes, replies and bluffing are WP9.
+- **SCALE found two roundings** (`ceil(A / ironWill)` and the Leader Cost's `ceil`) that played differently at ×10. Both now round up to a multiple of a new knob `BAL.statStep` (1; SCALE sets it to k). At scale 1 nothing changes. See reading 31.
+
+### Engine API changes in WP3 (the API is frozen from here; later changes get a note here)
+- `Rules.view(s, p)`: each player's `p[q].rmax` (starting Resolve, public), and **every** unit with Arms carries `arc` (its Arms card index; before, only veiled enemy units did). Both are public information the AI and the HUD need.
+- New knob `BAL.statStep` and list `STAT_KNOBS` in `data.js` (which BAL knobs SCALE multiplies). No change to `newMatch`, `legal`, `apply`, `step` or the events.
 
 ### Readings (confirmed)
-Readings picked where the plan was unclear. **All of 1–30 are confirmed by the user** (1–15 after WP1, 16–30 after WP2): treat them as rules, like PLAN's rulings. New readings go below as open questions until confirmed. Each is a one-line change.
+Readings picked where the plan was unclear. **All of 1–31 are confirmed by the user** (1–15 after WP1, 16–30 after WP2, 31 after WP3): treat them as rules, like PLAN's rulings. New readings go below as open questions until confirmed. Each is a one-line change.
 1. **R2 second player's Command:** starts on 5 with no gain that turn (not 5 + 3), then +3 a turn.
 2. **R1 vs "A turn" (Shackles tick at the end):** R1 wins. Shackle is stored as "until the end of turn N" (`u.sh`), which gives R27's "until the end of its owner's next turn" exactly.
 3. **"Pushed back" / "goes back to where it came from" (R15, R18):** the attacker stays on the square it engaged from. For a 1-step engage that's its start square; a Mounted knight that moved 1 then engaged stays on the middle square.
@@ -57,11 +63,12 @@ Readings picked where the plan was unclear. **All of 1–30 are confirmed by the
 28. **draw** never fills past the hand size (5). **raise** brings back the latest knight in the Barrow with Command ≤ n into the first free Muster-ring square in R30 order. It's wearied, respects the field cap, and never raises the card whose effect it is.
 29. **push** goes along the longer axis away from the source (the row on a tie). An Edict pushes away from the caster's Leader.
 30. **An attacker's `engage` effect that removes or moves the defender** cancels the clash, and the attacker stays put. A Snare defender that springs and goes to the Barrow lets a free attacker move in (a lasting one keeps it back).
+31. **"Whole numbers, round up"** (PLAN "Number scale") rounds up to a multiple of `BAL.statStep`, the smallest stat step (1 at the normal scale, so Iron Will still gives `ceil(A/2)`). This is what makes `SCALE=10` play exactly like ×1: at ×10 a half of 150 rounds to 80, as 15 → 8.
 
 ## Running it
 
 - Vanilla HTML/CSS/JS. No build step, no dependencies in the game. Node (v24) only for tools.
-- Preview: the `rivals` config in `.claude/launch.json` (python `http.server` on **port 8780**, directory pinned to this repo). `index.html?dev` turns on the dev panel. Hard-reload after edits.
+- Preview: the `rivals` config in `.claude/launch.json` runs `node tools/serve.mjs` (static, no-cache) on **port 8780**, or on the port the preview assigns (`PORT`) when another session holds 8780. `index.html?dev` turns on the dev panel. Hard-reload after edits.
 - Fonts are bundled in `fonts/` (`node tools/fetch-fonts.mjs`, SIL OFL): **Uncial Antiqua** (display: titles, callouts) and **Alegreya** (everything else, old-style figures).
 
 ## Building for players
@@ -84,16 +91,17 @@ Readings picked where the plan was unclear. **All of 1–30 are confirmed by the
 ## Architecture
 
 Plain `<script>` files sharing globals. **Load order matters** (`index.html`):
-`dev → version → data → cards → rules → save → ui → main` (board, fx, ai, net, icons, audio, pad, coach arrive with their WPs).
-Node tools load `data.js`, `cards.js` and `rules.js` into a fresh `vm` context through `tools/load.mjs` (`loadGame({ tune, dir })`), so every tool runs the real engine. Arrays from that context have another `Array` prototype: in tests compare with `[...x]` or lengths, not `deepStrictEqual` on raw engine arrays.
+`dev → version → data → cards → rules → ai → save → ui → main` (board, fx, net, icons, audio, pad, coach arrive with their WPs).
+Node tools load `data.js`, `cards.js`, `rules.js` and `ai.js` into a fresh `vm` context through `tools/load.mjs` (`loadGame({ tune, dir })`), so every tool runs the real engine. Arrays from that context have another `Array` prototype: in tests compare with `[...x]` or lengths, not `deepStrictEqual` on raw engine arrays.
 
 | File | Global(s) | Role |
 |---|---|---|
 | `js/dev.js` | `Dev` | Dev panel (`` ` `` key or the DEV tab). Inert unless `window.RIVALS_DEV` (dev build, or `?dev`). Never shipped. |
 | `js/version.js` | `VERSION` | Rewritten by every build. |
-| `js/data.js` | `BAL`, `TERRAIN`, `HINDERS`, `CLASSES`, `BEATS`, `TRAITS`, `OATHS`, `MAPS`, `MAP_CHECK`, `RULINGS`, `DEMO`, `DEV` | Every balance knob and static table. |
+| `js/data.js` | `BAL`, `STAT_KNOBS`, `AI_W`, `TERRAIN`, `HINDERS`, `CLASSES`, `BEATS`, `TRAITS`, `OATHS`, `MAPS`, `MAP_CHECK`, `RULINGS`, `DEMO`, `DEV` | Every balance knob, the AI's weights and static tables. |
 | `js/cards.js` | `CARDS` (+ row helpers `K`, `L`, `S`, `E`, `A`) | Card data: the 67-card test set (40 knights, 9 Snares, 12 Edicts, 6 Arms; 41 carry effects, counting Charge). The ability vocabulary is documented at the top. |
 | `js/rules.js` | `Rules` | The pure rules engine: no DOM, no timers, no `Math.random`. |
+| `js/ai.js` | `AI` | Players that see only `Rules.view`: `AI.player('random' \| 'greedy' \| 'squire' \| 'knight', { ms, seed, beam, noise })` → `{ act(view) }`; `AI.explain`, `AI.determinize`, `AI.evaluate`. No DOM, no timers (a clock for the limit). |
 | `js/save.js` | `Store`, `Save` | Spillover's Store (localStorage on the web, files on desktop, `.bak` / `.broken`). Keys `rivals.*`, `rivals-dev.*`, `rivals-demo.*`. |
 | `js/ui.js` | `UI`, `$`, `esc` | Screens: `UI.show(name)` calls `render_<name>` for `#scr-<name>`. No rules logic. |
 | `js/main.js` | | Boot. |
@@ -120,14 +128,30 @@ The contract everything hangs off (PLAN "Architecture"):
 - Searches use module-level typed scratch arrays (`DIST`, `PREV`, `QUEUE`, sized for 9×9) and per-size geometry tables (`geo(n)`: orthogonal neighbours and the 8-square ring), so `legal()` allocates only its output.
 - `Rules.dev` (also for the dev panel): `place` (opts `veiled stance mustered acted shackled arms`), `moveLeader`, `setLeader` (swap a Leader's card, for Oath tests), `terrain`, `fillTerrain`, `give` (to hand), `bury` (to the Barrow). Also exported: `inRange`, `musterCost`, `VOCAB`. `Rules.check(state)` asserts invariants. `Rules.randomGame(cfg, seed, { check, log })`, `Rules.testConfig(seed, extra)` (random legal decks from the test set, random map).
 
+## AI (`js/ai.js`)
+
+- **Plays from the view only** (a test proves two positions with the same view get the same move). Each call to `act(view)` returns one action; the caller applies it and calls again until `end`, so every decision sees fresh information (draws, reveals). Stateless apart from the turn clock and a seeded rng.
+- **Determinized search** (the choice asked for in the WP3 brief: fast and honest): `determinize(view)` rebuilds a full engine state and the search runs the real `Rules.legal` / `clone` / `step`. Own cards exact. Each veiled enemy card is a **proxy**: a plain test knight (no abilities, no traits, not Wing, the median one) tagged `px`, whose Might/Counter are set through its lasting-bonus fields (`bm`/`bc`) to the mean of the enemy knights seen so far (revealed, or in their Barrow), blended with the whole card set (`AI_W.prior` cards' worth). Opponent hand and both decks are filler cards (counts only; decks capped at the hand size). Barrows are public. **Blind engages** (into a proxy) score as an expected value: Advance or Counter stance (`pCounter`) at the guess ± one standard deviation (`spread`), or a Snare/Edict that's erased (`1 − pKnight`).
+- **Turn planning:** score every legal action by stepping a copy and evaluating it; for the best `AI_W.beam` (3) non-blind ones, also try every follow-up action and keep the best line (finds "Leader moves, then musters", "cast, then engage"); end the turn when nothing gains `eps`. Ties go to the action that's best by itself. Candidates are tried engages → casts → Arms → musters → Leader moves → moves → stance/unveil, so a time limit cuts the least likely first.
+- **`evaluate(s, me)`** scores the position as it will stand on the opponent's turn (it bumps `s.turn` while it looks, so this-turn buffs are gone and Shackles are judged for their turn): Resolve (extra weight below half), material (DC of knights and their Arms, plus current Might+Counter through `Rules.stat`: terrain, triangle, Oaths), hand and unspent Command, veiled knights, set Snares/Edicts (more near enemies), advance toward the enemy Leader, the Leader's row and free Muster-ring squares, the enemy Might that can reach my Leader next turn (and lethal), my knights an enemy can beat next turn (`hang`), what mine can hit next (`press`, `pressKnight`), blocked squares round each Leader and boxed Leaders (R31). All weights are `AI_W` in `data.js`; "per point" weights divide by `AI_W.unit`.
+- Scores are rounded to 1e-6 (with a 0.371 offset off the short decimals) so float noise never picks between equal actions; that and `statStep` make `SCALE=10` identical.
+- **Time limit:** `ms` per turn (a deadline from the turn's first call); the search stops at it and plays the best so far. The sim runs with none (deterministic). Speed: ~1.5 ms an action, ~7 ms a whole turn on the dev machine (bench), ~12 ms/turn in sim games (bigger boards late on).
+- Known weak spots (for WP9): no opponent reply search; the threat model is Manhattan reach (ignores blocking); veiled enemies are treated as foot knights at range 1 (2 at half weight); it doesn't bluff with Counter stance on purpose; Warhorse plays look poor (its "DC off" is −12).
+
 ## Tests, maps, sim, bench
 
 ```
 node --test "tools/tests/*.test.mjs"   # rulings (one test per id) + engine contract; the build runs this
 node tools/maps-check.mjs              # every map against the six map rules; the build runs this
-node tools/duel-sim.js 10000           # random vs random; MAP=, RESOLVE=40,60, TUNE=, CHECK=1, SEED=, REPLAY=file.json
-node tools/bench.mjs                   # vs tools/bench-baseline.json, fails if >15% slower or over budget; --save to rebaseline
+node tools/duel-sim.js 1000            # greedy vs greedy on all cores; every option is in the file's header
+AI1=greedy AI2=random node tools/duel-sim.js 1000   # AI1/AI2 random|greedy|squire|knight; P1=/P2= themes; MAP= SIZE= CAP= RESOLVE=40,60
+SCALE=10 node tools/duel-sim.js 500    # runs the batch at ×1 and ×10 and compares every game action for action
+CARD=pl_cavalier node tools/duel-sim.js 2000        # paired games with and without the card in side A's deck
+node tools/bench.mjs                   # vs tools/bench-baseline.json, fails if >15% slower or over budget; --save / --save-new
 ```
+- **duel-sim.js:** forks `WORKERS` (default cores − 1) processes that each play every k-th game and send back one compact record per game; the parent merges and reports. `OUT=file` saves the records, `MERGE=a,b` reports saved ones together (Spillover's `CAREER_OUT` / `CAREER_MERGE`). Side A (AI1, deck P1) and side B swap seats every other game; who goes first is random (R2). `CHECK=1` checks legality and every invariant after every action. `SAVE=i` writes game i as a replay; `REPLAY=file` prints its log. `QUIET=1` prints the headline lines only.
+- **Reports:** side and seat win rates, first-player win rate with ±95% (flags 50 ±3 and ±5), turns (avg/median/min/max), R35 timeouts, endings (Resolve, checkmate, deck-out, turn limit), clashes and direct hits per game, Counter-stance clash wins, triangle rate and the favoured side's wins, Snares set and sprung, AI time per turn; then per Leader (win rate vs Leader Cost and a fitted line, ⚠ over 58%), by Leader domain and class, by deck domain (the domain with the most knights; ⚠ over 55%), a deck-domain matchup grid, and per card win rate when drawn / when played with a "DC off" estimate: the knights' fitted pp-per-DC-point line is the exchange rate for every kind, each kind keeps its own level, ⚠ when 5+ DC off and 2+ standard errors. Per-card numbers mean something only when both sides run the same AI.
+- **SCALE=k** is a TUNE snippet (in duel-sim.js) that multiplies `STAT_KNOBS`, every card's Might/Counter/DC overrides, buff and destroy-max numbers, Oath weights and `AI_W.unit`.
 - `tools/tests/helpers.mjs`: `blank({ leaders })` is a match on an all-Open-Field board with only the Leaders (D1, D7), Player 1 to act. Both Leaders are the Oath-free `wd_outlaw` unless `leaders: [p1Card, p2Card]` says otherwise. Build positions with `R.dev.place(s, cardId, owner, 'C3', { veiled, stance, arms })`. `trimHand(s, p, k)` makes room in a hand for draws.
 - A ruling's test has its id at the start of its name (`'R11 …'`); a meta-test fails if any `RULINGS` id has none.
 - `tools/tests/effects.test.mjs`: one test per verb (`'verb buff: …'`), Snare trigger (`'trigger near: …'`), `on` (`'on fall: …'`) and Oath (`'Oath smite: …'`); a meta-test fails if any word in `Rules.VOCAB` or `OATHS` has none. A new verb or Oath needs its test.
@@ -136,15 +160,27 @@ node tools/bench.mjs                   # vs tools/bench-baseline.json, fails if 
 ### Performance
 
 Budgets in PLAN "Performance and optimization". The baseline (`tools/bench-baseline.json`) is still WP1's; WP2 runs inside it on the bigger card set, so it wasn't re-saved (re-save with `--save` to lock in the gain).
-| Measure | WP1 baseline | WP2 now | Budget |
+| Measure | Baseline | WP3 now | Budget |
 |---|---|---|---|
-| `legal()` | 1.39 µs | ~1.4 µs (and about 15% more actions per position) | < 1 ms |
-| `apply()` (legality check + copy) | 3.71 µs | ~3.3 µs | < 1 ms |
-| Random games, one core | 1,660/s | ~2,050/s (~1,630/s with `CHECK=1`) | ≥ 100/s |
+| `legal()` | 1.39 µs (WP1) | ~1.42 µs | < 1 ms |
+| `apply()` (legality check + copy) | 3.71 µs (WP1) | ~3.4 µs | < 1 ms |
+| Random games, one core | 1,660/s (WP1) | ~2,000/s | ≥ 100/s |
+| Greedy AI, whole turn (no limit) | 7.2 ms (WP3) | 7.2 ms | < 50 ms (Squire's limit) |
+| Greedy AI, per action | 1,537 µs (WP3) | ~1,540 µs | < 10 ms |
+
+The WP3 AI figures were added with `--save-new` (the rules figures stay WP1's). They were first saved at 6.1 ms before a fix that made the AI play its Arms (more actions a turn), then re-saved once; that's the only rebaseline. Sim speed: ~45 greedy-vs-greedy games/s on 19 workers, ~140/s greedy vs random, ~1,440/s random vs random.
 
 What paid for WP2: flyers scan only the diamond in reach (it was all 49 squares, and Griffin Saddles made flyers common), the legality check compares actions field by field instead of building string keys, `legal()` dedupes hand cards with a stamped `Int32Array` (no `Set`) and pushes moves without a per-knight closure. The effect queue allocates only when something triggers.
 
-Random-play results (10,000 games, seeds 100000+): first player wins 50.1%, average 53.8 turns, 43% end on Resolve, 57% at the turn limit, 0.2% checkmate, no draws. In 200 games every verb fires (about 340 Snare springs, 1,160 casts, 570 Arms). Random players rarely attack, so pace and balance need the greedy AI (WP3).
+Random-play results (10,000 games, seeds 100000+): first player wins 50.2%, average 53.7 turns, 44% end on Resolve, 56% at the turn limit, 0.1% checkmate, no draws. A smoke test only.
+
+### First sim report (WP3: 2,000 greedy-vs-greedy games, random legal decks, Leaders and maps, seeds 100000+)
+- **First player wins 50.6% ±2.2** (inside 50 ±3). Sides 49.5 / 50.5, seats 50.3 / 48.6: no seat bias.
+- **Pace:** average 31 player-turns, **median 27** (PLAN target: median 20–30 at deck size 50). Ends: Resolve 83%, turn limit 16%, checkmate 1%, deck-out 0%. Resolve 60 (on `vale`): median 27 vs 23 at 40.
+- **Clashes:** 4.7 a game plus 2.0 direct hits. Counter stance wins only **~10%** of its clashes (3% ties): the greedy AI rarely attacks a revealed Counter-stance knight it can't beat, so most Counter clashes are blind engages that the attacker wins. The triangle shows up in 35% of knight clashes and the favoured side wins 86%. Snares: 2.6 set a game, 62% spring.
+- **Leaders:** win rate barely tracks Leader Cost (+0.16 pp per LC point). Over 58%: Keep Paladin (59%, LC 30), Chapel Cleric (58%, LC 13), Forest Horse Archer (58%, LC 5) at ~100 games each, so within noise of the line. Weakest: Castle Engineer 40%, Harbour Marine 42%.
+- **Domains** (by most knights in the deck): Highlands 55% ⚠, Plains 53%; Stronghold 45%, Gravemoor 47%. Plains decks are a third of all decks (Plains has 8 test knights).
+- **Cards, the big signal: mobility is under-costed.** Every Mounted or Winged knight looks 20–37 DC too cheap (Tourney Jouster +37, Griffin Rider +36, Eagle Knight +31, Sir Aldric +28, Cavalier +20); slow Heavy knights and most Lore effect knights look 9–27 too dear (Bone Caller −27, Keep Paladin −21, Plague Knight −18, Hedge Wizard −18). The DC formula prices traits at a flat 3 and movement not at all. Snares/Edicts/Arms mostly sit near their DC; flagged: Alarm Bell +15, Signal Flare +14, Iron Shackles +11 (cheap), Ambush Party −16, Spiked Barricade −15, Holy Judgement −13 (dear). For WP6/WP9 with the real card set; the greedy AI's own blind spots (no reply search) colour this.
 
 ## Repo notes
 

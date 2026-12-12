@@ -1,7 +1,7 @@
 {
   "name": "rivals-of-iron",
   "productName": "Rivals of Iron",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "A tactics card duel.",
   "author": "Rivals of Iron",
   "main": "main.js",

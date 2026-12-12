@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "rivals",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8780", "--directory", "C:/Users/dsere/Documents/GitProjects/Rivals-of-Iron"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/dsere/Documents/GitProjects/Rivals-of-Iron/tools/serve.mjs"],
       "port": 8780
     }
   ]

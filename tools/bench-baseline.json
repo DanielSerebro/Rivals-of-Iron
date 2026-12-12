@@ -3,5 +3,8 @@
   "apply_us": 3.71,
   "games_per_s": 1660,
   "saved": "2026-12-12",
-  "node": "v24.12.0"
+  "node": "v24.12.0",
+  "ai_turn_ms": 7.2,
+  "ai_action_us": 1537,
+  "added_2026-12-12": "ai_turn_ms, ai_action_us"
 }

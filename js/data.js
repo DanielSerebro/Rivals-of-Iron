@@ -66,8 +66,51 @@ const BAL = {
   windHeal: 1,            // Second Wind: Resolve at the end of your turn (never above the starting Resolve)
   smite: 12,              // Smite: falls if its Might after modifiers is at most this (R29)
   chainsTurns: 1,         // Chains: Shackled this many turns
+  // scale
+  statStep: 1,            // the smallest step of a stat or Deck Cost: halving or scaling rounds up to a multiple of it
   // online
   reconnectSecs: 90,
+};
+
+// The BAL knobs that are stats (Might/Counter/Resolve points) or Deck Cost points. The sim's SCALE=k multiplies these,
+// every card's Might/Counter/DC overrides, buff and destroy-max numbers, Oath weights and AI_W.unit by k: the game
+// must play exactly the same. A number that breaks that is hard-coded somewhere.
+const STAT_KNOBS = ['resolve', 'terrain', 'triangle', 'pikeVsMounted', 'siegeVsLeader', 'faithVsUndead', 'heavyCounter', 'wraithMire',
+  'mireThreshold', 'rally', 'dread', 'smite', 'windHeal', 'dcCap', 'dcPerAbility', 'dcPerTrait', 'leaderBase', 'statStep'];
+
+/* ---------- AI weights (js/ai.js). One table so WP9 can tune it with TUNE="AI_W.press=0.4". ---------- */
+// The greedy player scores a position from its own side after its partial turn, as it will stand on the opponent's
+// turn (this-turn buffs gone). Weights marked "per point" are per stat point and get divided by `unit`.
+const AI_W = {
+  unit: 1,            // the size of one stat point (SCALE sets it, so the AI plays the same at any scale)
+  win: 1e6,           // a won (or lost) game
+  resolve: 1,         // per point of Resolve difference
+  resolveLow: 0.5,    // extra per point of Resolve below half the starting Resolve (each side)
+  dc: 0.25,           // per point of DC of a knight on the board
+  statNow: 0.15,      // per point of Might + Counter as it stands now (Arms, terrain, Oaths, lasting effects)
+  hand: 2,            // per card in hand
+  cmd: 0.3,           // per point of unspent Command (not a stat)
+  veiled: 1.5,        // a veiled knight of mine (the opponent can't read it)
+  setCard: 3,         // a set Snare or Edict of mine
+  setNear: 2,         //   with an enemy knight within 2 squares
+  advance: 0.5,       // per step a knight of mine is closer to the enemy Leader
+  leaderAdvance: 0.6, // per row my Leader is forward of its back row
+  ring: 0.8,          // per free square in my Muster ring, up to 3 (somewhere to muster)
+  leaderThreat: 0.8,  // per point of Might that can hit my Leader on the opponent's turn
+  lethal: 60,         // ... when that's enough to finish me
+  press: 0.3,         // per point of Might my knights can hit the enemy Leader with next turn
+  hang: 0.6,          // share of the loss counted for a knight of mine an enemy can beat next turn
+  hangVeiled: 0.6,    //   times this if mine is veiled (they're guessing)
+  pressKnight: 0.25,  // share of the gain counted for an enemy knight mine can beat next turn
+  boxNb: 2,           // per blocked square round the enemy Leader (cards, Rampart, Mire, the edge)
+  boxed: 30,          // the enemy Leader boxed in (in check, R31)
+  pKnight: 0.75,      // chance an unknown veiled enemy card is a knight (else a Snare or set Edict)
+  pCounter: 0.3,      // chance an unknown veiled enemy knight is in Counter stance
+  spread: 1,          // blind engages also try the guess ± this many standard deviations
+  prior: 4,           // weight (in cards) of the whole card set in the guess of an enemy knight's stats
+  veiledFar: 0.5,     // threat weight of an unknown veiled enemy at 2 squares (it may be Mounted or Winged)
+  eps: 0.25,          // an action must gain at least this to be worth taking (else end the turn)
+  beam: 3,            // the greedy player looks one action further for its best `beam` first actions
 };
 
 /* ---------- terrain ---------- */
