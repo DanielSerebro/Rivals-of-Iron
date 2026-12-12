@@ -1,0 +1,10 @@
+dist/
+desktop/node_modules/
+desktop/game/
+node_modules/
+# secrets: signing keys, Steam keys, server passwords
+*.key
+*.pfx
+server/server.json
+steam/
+.env

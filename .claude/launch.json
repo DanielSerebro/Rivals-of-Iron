@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rivals",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8780", "--directory", "C:/Users/dsere/Documents/GitProjects/Rivals-of-Iron"],
+      "port": 8780
+    }
+  ]
+}
