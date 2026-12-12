@@ -125,5 +125,6 @@ Random-play results (10,000 games, seeds 100000+): first player wins 49.2%, aver
 
 ## Repo notes
 
-- One branch per work package (`wp0-scaffold`, `wp1-rules`, …), committed at the end of the package. Never push.
+- **No git writes: never commit and never create or switch branches.** The user does all commits and branching by hand. Leave changes in the working tree and say what changed so they can commit it. Read-only git (`status`, `diff`, `log`) is fine. Never push.
+- WP0 and WP1 were committed on `wp0-scaffold` and `wp1-rules` before this rule; the Branch column in the tracker records that history only.
 - Secrets (signing keys, Steam keys, server passwords) are git-ignored.
