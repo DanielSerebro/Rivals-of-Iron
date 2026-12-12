@@ -432,7 +432,7 @@ The exact answers for edge cases, written so the rules engine, the AI, the encyc
 ### Hidden information
 - **R20 What the opponent sees:** all veiled cards look the same: a knight, a Snare or a set Edict, in any stance. **A veiled knight's stance is hidden**, so blind attacks into Counter stance are a real risk. Revealed cards show their stance.
 - **R21 Always public:** the size of each hand, deck counts, the Barrow, Resolve, Command, and which squares are occupied.
-- **R22 Inspecting:** you may inspect your own veiled cards at any time. Online, the server never sends the opponent's veiled identities, hand or deck order (section 8).
+- **R22 Inspecting:** you may inspect your own veiled cards at any time. Online, the opponent's game never receives your veiled identities, hand or deck order, only commitments, until a card is revealed. Every reveal is checked against its commitment ("Online design" under "Architecture").
 
 ### Snares, Edicts and Arms
 - **R23 Snares** only spring on the opponent's turn unless the card says otherwise. Each springs at most once and then goes to the Barrow (or stays, if it says "lasting").
@@ -486,9 +486,9 @@ K('sw_plains_cavalier', 'Cavalier of the Vale', 'plains', 'sword', ['mounted'], 
 |---|---|
 | **Skirmish vs AI** | Pick your Leader and deck, the AI's leader/deck (or random), difficulty, map, deck size and DC cap. **The AI's deck DC is always ≥ yours** (DOTR's campaign rule), and its deck size equals the match's. |
 | **Hotseat** | Two players, one screen; hides the hand between turns. Free once the rules engine exists, and useful for testing. |
-| **Online: custom server** | Connect to an address (the default lobby server we host, or anyone's). Lobby list, create lobby (name, password, **deck size 45–60, max DC**, turn timer, map), quick match, rematch. |
-| **Online: LAN** | The desktop build can host: it runs the same server in Electron's main process and announces itself on the LAN (UDP broadcast); others see it in "Local games" or type the IP. The web build can join but not host (browsers can't listen). |
-| **Online: Steam** | Steam lobbies, invites and P2P through Steam Networking Sockets (`steamworks.js` in Electron). Written behind the same transport interface. **Built last** (WP17), after the desktop game is complete; a stub until then. |
+| **Online: direct connect and community servers** | Join a friend by IP address, or a lobby server that players run themselves (the game ships with no default server; we host nothing). Lobby list, create lobby (name, password, **deck size 45–60, max DC**, turn timer, map), rematch. The online mode for the non-Steam builds. |
+| **Online: LAN** | The desktop build can host: it listens and announces itself on the LAN (UDP broadcast); others see it in "Local games" or type the IP. The web build can join but not host (browsers can't listen). |
+| **Online: Steam** | The main online mode: Steam lobbies, quick match and friend invites, with play P2P over **Steam Datagram Relay** (Valve's relay network: no IPs exposed, no port forwarding, nothing for us to run or pay for). Same protocol and fair-play checks as every other mode. **Built last** (WP17); a stub until then. |
 | Later | A campaign (a War of the Roses-style map of rival lords with escalating DC), the Gauntlet (AI ladder), daily challenge decks, puzzles ("win this turn"). |
 
 **Confirmed: the rule is about deck cost.** The AI's deck DC is never below the player's: `buildAiDeck` aims for the player's DC to +10%, and a hand-written AI deck below the player's DC gets topped up with stronger cards. Deck *size* is always the match's N for both sides.
@@ -520,7 +520,7 @@ js/
   pad.js        Mouse / keyboard / gamepad (reuse Spillover's focus navigation pattern)
   main.js
 server/
-  server.mjs    Lobby + match server (ws), loads js/data.js, cards.js, rules.js in a vm context (like the balance sim)
+  server.mjs    Community lobby list + relay (ws), for players to host themselves. We don't run one. Never sees hidden cards.
 tools/
   build.mjs, demo-strip.mjs, fetch-fonts.mjs, store-art.mjs   (Spillover pattern)
   build-server.mjs   Node SEA → dist/server/RivalsOfIron-Server.exe (+ a Dockerfile, so the server also runs on a Linux host)
@@ -538,13 +538,48 @@ desktop/  fonts/  icons/  art/
 - `view(state, p)` is the only thing a client or an AI ever sees.
 - **Replays** = seed + config + action list. Used by the trailer, bug reports (the dev panel exports one), and regression tests (a replay must reach the same final state hash).
 
-### Online design
-- **Authoritative server**, because the game has hidden information (hands, deck order, veiled cards, Snares). Clients send intents; the server validates with `legal`, applies, and sends each player their own `view` diff. A modified client can't see or play what it shouldn't.
-- **Deck legality** is checked on the server (size = lobby N, DC ≤ cap, copy limits) against its card database. The client and server must have the same **data hash** (`cards.js` + `data.js`), checked on connect, so mismatched versions get a clear "update your game" message.
-- **The server executable:** `server.mjs` built into a single exe with Node's Single Executable Applications (no install). Settings by flags or `server.json`: port, name, max lobbies, MOTD, optional password, allowed deck sizes/DC range. Logs to console. One process holds many lobbies.
-- **Reconnect:** a token per seat; a dropped player has `BAL.reconnectSecs` (90) to come back and gets a full `view` on return. The turn timer pauses while they're away.
-- **LAN hosting** reuses the same module inside Electron; **Steam P2P** makes the host player the server. In P2P the host *could* read hidden info from memory; acceptable for friends and invites, and the custom server stays the "fair" option. (Later: commit–reveal shuffles to close that.)
-- **Transport adapters** in `net.js`: `local` (in-process, used by offline vs AI so there's one code path), `ws` (custom server and LAN), `steam` (stub with the same interface until WP17, the last work package).
+### Online design: no running costs
+
+**The rule:** once the game is released, it costs nothing to run. We host no servers, no accounts, no databases and no paid services. Online play is **peer to peer**, and the two players' games enforce fair play between them. Nothing has to be trusted, and nothing has to be paid for.
+
+**How players connect**
+- **Steam (the main online mode, built last in WP17):**
+  - **Lobbies:** Steam lobbies (`ISteamMatchmaking`). Match settings (deck size, DC cap, turn timer, map) live in the lobby data, so the lobby browser and quick match filter on them. Friends invite through the Steam overlay.
+  - **Traffic:** sent P2P with `ISteamNetworkingMessages` over **Steam Datagram Relay (SDR)**. It goes through Valve's relay network, so players' IP addresses are never revealed, NAT and firewalls don't block matches, and nobody has to forward ports.
+  - **Cost:** Valve runs the lobbies and relays. The Steamworks docs list no fee for using them (confirm in the partner terms when you get access). SDR only works for games distributed on Steam.
+  - **Not used:** Steam's hosted dedicated servers and its game coordinator SDK. A two-player card game doesn't need them.
+- **LAN (free):** one player's game listens and announces itself on the local network; the other picks it from "Local games".
+- **Direct connect (free):** host and join by IP address and port. The host may need to forward a port. This is the online option for the non-Steam builds (itch.io, direct download).
+- **Community servers (free to us):** the server exe stays, but only as a **lobby list and relay** that players or communities run themselves. The game ships with **no default server address**; players add servers they know.
+
+**Fair play with no trusted server (commit and reveal)**
+- **Lockstep:** both games run the same rules engine and apply the same actions. Each player's hidden information (hand, deck order, veiled cards) stays **only on their own machine**.
+- **Shuffling:**
+  1. Each player shuffles their deck with a private secret and sends a hash of the result (a *commitment*).
+  2. Both then exchange random values, and the final deck order is the private shuffle shuffled again by the shared value.
+  3. Neither player can stack their deck, and neither learns anything about the other's.
+- **Hidden cards:** to the opponent, every card in hand and every veiled card on the board is just a commitment (a hash of the card id plus a random salt). When a card is revealed (unveiled, in a clash, a Snare springing, an Edict cast), its owner sends the id and salt, and the opponent's game checks them against the commitment and the deck commitment.
+- **Questions only the owner can answer** (does this veiled card spring when stepped on?) are answered by the owner's game, with the proof attached.
+- **End of match:**
+  - Both games reveal their full decks and salts.
+  - Each replays the whole match from the action log and checks every move, the deck size, the DC cap and the copy limits.
+  - Any mismatch marks the match as invalid on both sides.
+- **Desync check:** both games hash the game state at the end of every turn and compare. The engine is deterministic (shared seed, the fixed order in R30), so a mismatch means a bug or tampering, and the match stops with a report.
+- **What's left:**
+  - Reading your own memory only shows your own cards, so there's nothing to gain.
+  - Quitting to dodge a loss counts as a forfeit after the reconnect window.
+  - There is no ranked ladder at launch. If one is added, it uses Steam Leaderboards, which Valve hosts for free.
+
+**Shared details**
+- **Versions:** both games must have the same **data hash** (`cards.js` + `data.js`), checked on connect, so a version mismatch gets a clear "update your game" message.
+- **Reconnect:** both peers keep the action log. A dropped player has `BAL.reconnectSecs` (90) to come back, and rejoins by replaying the log. The turn timer pauses while they're away.
+- **The community server exe:** `server.mjs` built into a single exe with Node's Single Executable Applications (no install), plus a Dockerfile for Linux hosts. Settings by flags or `server.json`: port, name, max lobbies, message of the day, optional password, allowed deck sizes and DC range. It lists lobbies and relays messages; it never sees hidden cards and doesn't need to be trusted.
+- **Transport adapters** in `net.js`, all carrying the same protocol:
+  - `local`: in-process, used by offline play against the AI, so there's one code path.
+  - `lan`
+  - `direct`
+  - `relay`: a community server.
+  - `steam`: SDR. A stub with the same interface until WP17.
 
 ### Performance and optimization (a priority in every task)
 
@@ -564,7 +599,7 @@ Speed is a feature here, not a clean-up pass at the end. Every work package has 
 | Memory | Under 300 MB for the whole Electron process during a match, with no growth across 10 matches in a row. |
 | Rules engine | `legal()` and `apply()` well under a millisecond. The sim runs at least 100 full random games per second on one core. |
 | AI | Runs in a **Web Worker**, so it can never freeze the screen. Time limits per turn: Squire 50 ms, Knight 250 ms, Warlord 1 s (the search stops at the limit and plays its best move so far). |
-| Network | Messages under 1 KB (actions and state diffs, never the full state except on reconnect). A move shows on the other screen within 100 ms on LAN. One server process holds hundreds of matches. |
+| Network | Messages under 1 KB (actions and state diffs, never the full state except on reconnect). A move shows on the other screen within 100 ms on LAN. A community server relays hundreds of matches per process. |
 | Size | Game files (everything but Electron itself) under 10 MB: subset fonts, compressed images, no unused code. |
 
 **How it's built to be fast**
@@ -793,6 +828,7 @@ How the game gets built with Claude Code running **Opus 5.5** (`claude-opus-5-5`
 - **Effort:** high for the rules engine, AI, online and balance; medium for UI, content and tooling.
 - **Proving it works** (every package): `node --test tools/tests` passes, a sim smoke run (`node tools/duel-sim.js 200`) finishes clean, the game opens in the built-in browser preview with no console errors (its own `launch.json` entry on **port 8780**, away from Spillover's 8765 / 8766 / 8770), and screenshots of anything visual. `build.mjs --web` must still pass, and so must the bench and (from WP4) the perf replay.
 - **Performance in every package:** each one meets the budgets in "Performance and optimization" (under "Architecture"). `node tools/bench.mjs` must stay within 15% of its baseline. Once the board exists, the perf replay must stay within the frame budget. Visual packages end with a profiling pass. Speed problems get fixed in the package that caused them, not saved for later.
+- **No running costs after release:** nothing may depend on a server, account system, database or paid service that we run. Online play uses Steam's free lobbies and relay, LAN, direct connection, or community-run servers. Check every package against this.
 - **Guardrails:** no dependencies in the game, every number in `BAL`, every ruling with a test, no rules logic in UI code, the dev panel stripped from player builds, and secrets (signing keys, Steam keys, server passwords) git-ignored.
 
 ### Work packages
@@ -809,21 +845,21 @@ How the game gets built with Claude Code running **Opus 5.5** (`claude-opus-5-5`
 | 7 | **Card look:** procedural portraits and heraldry, domain frames, `tools/portraits.html` | 0 | Every card renders; gallery page | Art direction |
 | 8 | **Decks:** deck builder, Leader pick, saves, deck codes, starter decks | 4, 6 | Legal decks only (R36); codes round-trip | Builder flow |
 | 9 | **AI levels + balance:** Squire / Knight / Warlord, AI deck builder (DC ≥ player's), balance loops with `TUNE` | 3, 6 | Section 10 targets met; Warlord beats Knight ~70% | **Balance report** |
-| 10 | **Online:** `server.mjs`, `net.js`, lobby UI, reconnect, LAN host and discovery, server exe build | 2, 4 | Two machines finish a match over the internet and over LAN; a modified client can't see hidden cards | **Two-machine test** |
+| 10 | **Online (P2P, no running costs):** `net.js` protocol with lockstep, commit-and-reveal shuffles and cards, end-of-match verification and per-turn state hashes; LAN host and discovery; direct connect; reconnect by log replay; community lobby/relay server exe | 2, 4 | Two machines finish a match over LAN, direct connect and a community relay; tests show a tampered game is caught (stacked deck, faked reveal, over-cap deck); nothing depends on a server we run | **Two-machine test** |
 | 11 | **Look and juice:** section 12 in full, `tools/fx.html` | 4, 7 | Every moment in the juice table; perf replay within budget on the Steam Deck through Proton | **Feel pass** |
 | 12 | **Audio and music:** SFX, early-music scores (copy and adapt Spillover's score tools) | 4 | Every action has a sound; `music-check` passes | Listen |
 | 13 | **Encyclopedia** (`tools/gdd/`): rules, rulings, cards, maps, calculator | 6 | Every page built from game data | Skim |
 | 14 | **Menus, tutorial, books:** title, How to play, Codex, settings, coach | 8, 11 | New player finishes the tutorial without help | Watch someone play |
 | 15 | **Trailer director + shorts** | 11, 12 | 30/45/60 s cuts record from scripted replays; vertical shorts record through the camera from the desktop layout (`board`, `clash`, `stack`, `inset` and `card` framing, safe zones, keyframes), and one OBS take gives both formats | Watch the cuts, landscape and vertical |
 | 16 | **Ship (desktop, without Steam):** the Windows Electron build, tested on Linux and the Steam Deck through Proton (with a launch option to turn off GPU acceleration if Proton needs it), demo edition, server exe, store art | all above | Clean build of every output; the perf replay is within budget on both reference machines; the game is complete and releasable outside Steam (itch.io, direct download) | Release check |
-| 17 | **Steam (last):** Steamworks through `steamworks.js` in Electron: lobbies, invites and P2P behind the same `net.js` transport, Steam Cloud for the save folder, overlay, rich presence, optional achievements, depot upload script, store page assets | 16 + your Steam access | Invite a friend from Steam and play a match; saves sync through Steam Cloud; a build uploads to a Steam branch | Steam test |
+| 17 | **Steam (last):** Steamworks through `steamworks.js` in Electron: lobbies with match settings in lobby data, quick match by lobby search, friend invites, and P2P over **Steam Datagram Relay** with `ISteamNetworkingMessages` behind the same `net.js` protocol (if `steamworks.js` doesn't expose it, a small native addon or a maintained fork), no Valve dedicated servers, Steam Cloud for the save folder, overlay, rich presence, optional achievements, depot upload script, store page assets | 16 + your Steam access | Invite a friend from Steam and play a match through the relay (no ports opened); quick match finds a lobby with matching settings; saves sync through Steam Cloud; a build uploads to a Steam branch | Steam test |
 
 ### Running sessions side by side
 - **WP0–3 run one after another.** They set the engine's API (`newMatch`, `legal`, `apply`, `view`, the event list), which everything else builds on. After WP3 the API is frozen; a later change gets a note in `CLAUDE.md` and runs in its own session.
 - **After WP3, three lanes can run as parallel sessions,** each in its own git worktree so they never edit the same files:
   - **A, play and feel:** WP4 → 11 → 14 (`board.js`, `ui.js`, `fx.js`, css).
   - **B, content:** WP5, 6, 7 → 13 (`data.js` maps, `cards.js`, `icons.js`, tools).
-  - **C, online:** WP10 (`net.js`, `server/`). The Steam transport waits for WP17.
+  - **C, online:** WP10 (`net.js`, `server/`). The Steam transport (SDR) waits for WP17.
 - **Steam comes last (WP17),** after the desktop build is complete. Until then `net.js` keeps a `steam` adapter stub with the same interface, so nothing else has to change when it's filled in.
 - WP9 (balance) starts once WP6 has a first full domain and reruns after every content batch.
 - Each session's brief names its package, its files, the "done when" check, and what it must not touch, and the session reports back with test and sim results and screenshots.
@@ -847,7 +883,7 @@ Rough numbers for Claude Code on Opus 5.5 doing the building. "Claude hours" is 
 | 7 | Card look | 2 | 4–5 | 1 h |
 | 8 | Decks | 1–2 | ~3 | 30 min |
 | 9 | AI levels + balance | 2–3 | 5–8 (sim runs are most of it) | 1–2 h |
-| 10 | Online | 2–3 | 6–8 | 1–2 h (two-machine test) |
+| 10 | Online (P2P with commit and reveal) | 3–4 | 8–11 | 1–2 h (two-machine test) |
 | 11 | Look and juice | 2–3 | 5–8 | 1–2 h (feel pass) |
 | 12 | Audio and music | 2 | 4–6 | 1 h (listen) |
 | 13 | Encyclopedia | 1 | 2–3 | 15 min |
@@ -855,12 +891,12 @@ Rough numbers for Claude Code on Opus 5.5 doing the building. "Claude hours" is 
 | 15 | Trailer + vertical shorts | 2–3 | 5–7 | 1 h |
 | 16 | Ship (desktop, without Steam) | 1–2 | 3–4 | 1 h |
 | 17 | Steam (last) | 1–2 | 3–5 | 1 h, once you have access |
-| | **Total** | **~30–40** | **~80–110** (includes ~10 h of benchmarking and profiling spread across the packages) | **~20–25 h** |
+| | **Total** | **~30–40** | **~85–115** (includes ~10 h of benchmarking and profiling spread across the packages) | **~20–25 h** |
 
 The calendar times below are to the complete desktop game (WP0–16). Steam (WP17) is added at the end, whenever you have access: about a day of Claude work, plus Steam's own review times.
 
 **Calendar time:**
-- **One session at a time:** ~80–110 Claude hours, which at a working day of sessions comes to about **2–3 weeks**.
+- **One session at a time:** ~85–115 Claude hours, which at a working day of sessions comes to about **2–3 weeks**.
 - **Three lanes in parallel after WP3** (section 14): the critical path drops to roughly 40–55 Claude hours, so about **1.5–2 weeks** to a ship-ready desktop prototype, close to Spillover's pace for three times the game.
 - **The real limits:** how quickly you get to the review checkpoints (each one can hold a lane until you answer), and your plan's usage limits, which cap how many Claude hours you get per day. Parallel sessions use them up faster.
 
