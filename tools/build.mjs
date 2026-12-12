@@ -81,7 +81,7 @@ if (!args.has('--no-check')) {
   log('maps check');
   execSync('node tools/maps-check.mjs', { cwd: ROOT, stdio: 'inherit' });
   log('rules tests');
-  try { execSync('node --test tools/tests/', { cwd: ROOT, stdio: 'pipe' }); }
+  try { execSync('node --test "tools/tests/*.test.mjs"', { cwd: ROOT, stdio: 'pipe' }); }
   catch (e) { throw new Error('rules tests failed:\n' + (e.stdout || '') + (e.stderr || '')); }
 }
 // js/version.js is the one place the version lives (committed). Every build adds 1 to its last
