@@ -54,6 +54,18 @@ const BAL = {
   scope1: 1,              // Oath scope multipliers: one domain or class
   scope2: 1.5,            //   two
   scopeAll: 2.5,          //   all friendlies
+  // Oaths (PLAN "Oaths"; WP2)
+  bannerRange: 1,         // Banner range: squares within this many (rows and columns) of the Leader, so 3×3
+  wideRange: 2,           // Wide Command: 5×5
+  rally: 3,               // Rally: + Might and Counter
+  dread: 3,               // Dread: − Might and Counter
+  march: 1,               // Forced March: + move (still capped by moveCap)
+  steedMove: 2,           // Swift Steed: the Leader's move
+  quarter: 1,             // Quartermaster: − Command cost (never below 0)
+  ironWill: 2,            // Iron Will: direct hits divided by this, rounded up
+  windHeal: 1,            // Second Wind: Resolve at the end of your turn (never above the starting Resolve)
+  smite: 12,              // Smite: falls if its Might after modifiers is at most this (R29)
+  chainsTurns: 1,         // Chains: Shackled this many turns
   // online
   reconnectSecs: 90,
 };
@@ -85,10 +97,11 @@ const C_SWORD = 0, C_BOW = 1, C_WING = 2, C_FAITH = 3, C_SHADOW = 4, C_ARCANE = 
 const BEATS = [C_BOW, C_WING, C_SWORD, C_SHADOW, C_ARCANE, C_FAITH];
 
 /* ---------- traits (bit flags) ---------- */
-const TRAITS = { mounted: 1, pike: 2, heavy: 4, wraith: 8, siege: 16, undead: 32 };
-const TR_MOUNTED = 1, TR_PIKE = 2, TR_HEAVY = 4, TR_WRAITH = 8, TR_SIEGE = 16, TR_UNDEAD = 32;
+// winged: flies like a Wing-class knight (Griffin Saddle grants it; a card may print it too)
+const TRAITS = { mounted: 1, pike: 2, heavy: 4, wraith: 8, siege: 16, undead: 32, winged: 64 };
+const TR_MOUNTED = 1, TR_PIKE = 2, TR_HEAVY = 4, TR_WRAITH = 8, TR_SIEGE = 16, TR_UNDEAD = 32, TR_WINGED = 64;
 
-/* ---------- Oaths (Leader abilities). w = weight for Leader Cost. Effects land in WP2. ---------- */
+/* ---------- Oaths (Leader abilities). w = weight for Leader Cost. Effect numbers are BAL knobs above. ---------- */
 const OATHS = {
   rally: { name: 'Rally', w: 12 },
   bulwark: { name: 'Bulwark', w: 10 },

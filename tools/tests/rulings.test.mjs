@@ -1,7 +1,8 @@
 // One test per ruling id (PLAN "Rulings", RULINGS in data.js). A failing test means the code or the ruling is wrong.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G, R, BAL, sq, blank, act, actionsOf, destsOf, engagesOf, unitOn, endTurn } from './helpers.mjs';
+import { G, R, BAL, sq, blank, act, actionsOf, destsOf, engagesOf, unitOn, endTurn, trimHand } from './helpers.mjs';
+import { loadGame } from '../load.mjs';
 
 const P1 = 0, P2 = 1;
 const ev = (events, e) => events.filter(x => x.e === e);
@@ -368,8 +369,228 @@ test('R22 inspecting: you see your own veiled cards; the opponent never gets han
   assert.ok(!text.includes('"iid"') || !theirs.units.some(u => u.o === P1 && u.v && 'iid' in u));
 });
 
-/* ---------- Snares, Edicts, Arms, Oaths (WP2) ---------- */
-for (const id of ['R23', 'R24', 'R25', 'R26', 'R27', 'R28', 'R29', 'R30']) test.todo(`${id} (effects arrive in WP2)`);
+/* ---------- Snares, Edicts, Arms, Oaths ---------- */
+const cast = (s, iid, extra = {}) => act(s, { t: 'cast', iid, ...extra });
+const springs = events => [...ev(events, 'spring')].map(e => R.card(e.card).id);
+
+test('R23 Snares spring only on the opponent\'s turn (unless the card says), once, then the Barrow (or stay, if lasting)', () => {
+  // P1's own Gale pushes a P2 knight next to P1's Caltrops on P1's turn: no spring
+  let s = blank();
+  trimHand(s, P1, 2);
+  const cal = R.dev.place(s, 'sn_caltrops', P1, 'C5');
+  const mar = R.dev.place(s, 'td_marine', P2, 'C3', { veiled: 0 });
+  let r = cast(s, R.dev.give(s, P1, 'ed_gale'), { tu: mar.id });
+  assert.equal(R.sqName(r.state.units[mar.id].sq), 'C4', 'pushed away from P1\'s Leader on D1');
+  assert.deepEqual(springs(r.events), []);
+  assert.equal(r.state.units[cal.id].v, 1);
+  // on P2's turn, its knight ends a step round the Caltrops: it springs, and being lasting it stays, revealed
+  s = endTurn(r.state);
+  const raider = R.dev.place(s, 'td_raider', P2, 'D3', { veiled: 0 });
+  r = act(s, { t: 'move', u: mar.id, to: sq('B4') });
+  assert.deepEqual(springs(r.events), ['sn_caltrops']);
+  assert.ok(r.state.units[cal.id] && r.state.units[cal.id].v === 0);
+  assert.equal(R.stat(r.state, r.state.units[mar.id], 0, sq('B4'), null, null), 11 - 3);
+  // at most once a turn
+  r = act(r.state, { t: 'move', u: raider.id, to: sq('D4') });
+  assert.deepEqual(springs(r.events), []);
+  // and again on P2's next turn
+  s = endTurn(endTurn(r.state));
+  r = act(s, { t: 'move', u: raider.id, to: sq('D5') });
+  assert.deepEqual(springs(r.events), ['sn_caltrops']);
+  // a Snare that isn't lasting goes to the Barrow: P2 musters next to P1's Net
+  let t = endTurn(blank());
+  const net = R.dev.place(t, 'sn_net', P1, 'C6');
+  t.p[P2].cmd = 12;
+  r = act(t, { t: 'muster', iid: R.dev.give(t, P2, 'td_marine'), sq: sq('D6') });
+  assert.deepEqual(springs(r.events), ['sn_net']);
+  assert.equal(r.state.units[net.id], null);
+  assert.ok(r.state.p[P1].barrow.includes(net.iid));
+  assert.ok(r.state.units[R.unitAt(r.state, sq('D6')).id].sh > r.state.turn, 'the mustered knight is Shackled');
+  // "unless the card says otherwise": Alarm Bell (any) springs on its owner's turn
+  let w = blank();
+  trimHand(w, P1, 2);
+  R.dev.place(w, 'sn_alarm', P1, 'B5');
+  const m2 = R.dev.place(w, 'td_marine', P2, 'C3');
+  r = cast(w, R.dev.give(w, P1, 'ed_gale'), { tu: m2.id });
+  assert.deepEqual(springs(r.events), ['sn_alarm']);
+  assert.equal(r.state.units[m2.id].v, 0, 'Alarm Bell unveils the knight that set it off');
+  assert.equal(r.state.p[P1].hand.length, 3, 'and draws its owner a card');
+});
+
+test('R24 Edicts: cast from hand in your own turn; set veiled and cast later by unveiling, which is its action', () => {
+  let s = blank();
+  trimHand(s, P1, 2);
+  const iid = R.dev.give(s, P1, 'ed_supply');
+  assert.ok(R.legal(s, P1).some(a => a.t === 'cast' && a.iid === iid));
+  assert.equal(R.legal(s, P2).length, 0, 'never on the opponent\'s turn');
+  const cmd = s.p[P1].cmd;
+  let r = cast(s, iid);
+  assert.equal(r.state.p[P1].hand.length, 4, '3 − the Edict + 2 drawn');
+  assert.ok(r.state.p[P1].barrow.includes(iid));
+  assert.equal(r.state.p[P1].cmd, cmd, 'no Command');
+  assert.ok(R.legal(r.state, P1).some(a => a.t === 'muster' || a.t === 'set'), 'casting isn\'t the muster');
+  // set it (the turn's muster), cast it by unveiling on a later turn
+  let t = blank();
+  const foe = R.dev.place(t, 'td_marine', P2, 'C5', { veiled: 0 });
+  r = act(t, { t: 'set', iid: R.dev.give(t, P1, 'ed_shackles'), sq: sq('C2') });
+  const ed = R.unitAt(r.state, sq('C2'));
+  assert.ok(!R.legal(r.state, P1).some(a => a.t === 'cast' && a.u === ed.id), 'not the turn it was set');
+  t = endTurn(endTurn(r.state));
+  const c = R.legal(t, P1).find(a => a.t === 'cast' && a.u === ed.id && a.tu === foe.id);
+  assert.ok(c);
+  r = act(t, c);
+  assert.equal(r.state.units[ed.id], null);
+  assert.ok(r.state.p[P1].barrow.includes(ed.iid));
+  assert.ok(r.state.units[foe.id].sh > r.state.turn);
+  assert.ok(ev(r.events, 'cast').length === 1);
+  // a set Edict may move instead, never both
+  let w = blank();
+  const e2 = R.dev.place(w, 'ed_rally', P1, 'C3');
+  r = act(w, { t: 'move', u: e2.id, to: sq('C4') });
+  assert.ok(!R.legal(r.state, P1).some(a => a.u === e2.id));
+});
+
+test('R25 field caps: 5 knights and 5 set cards; casting from hand needs no slot', () => {
+  let s = blank();
+  for (const n of ['A2', 'B2', 'F2', 'G2', 'A3']) R.dev.place(s, 'sn_pitfall', P1, n);
+  for (const n of ['B4', 'C4', 'D4', 'E4', 'F4']) R.dev.place(s, 'pl_levy', P1, n);
+  s.p[P1].cmd = 12;
+  R.dev.give(s, P1, 'sn_net'); R.dev.give(s, P1, 'td_marine');
+  const rally = R.dev.give(s, P1, 'ed_rally');
+  const L = R.legal(s, P1);
+  assert.ok(!L.some(a => a.t === 'set' || a.t === 'muster'));
+  assert.ok(L.some(a => a.t === 'cast' && a.iid === rally));
+  // Raise Dead can't go past the cap either
+  R.dev.bury(s, P1, 'td_marine');
+  const r = cast(s, R.dev.give(s, P1, 'ed_raise'));
+  assert.equal(ev(r.events, 'raise').length, 0);
+});
+
+test('R26 Arms: one per knight, a new one sends the old to the Barrow, they fall with their knight', () => {
+  let s = blank();
+  const k = R.dev.place(s, 'td_marine', P1, 'D2');
+  const far = R.dev.place(s, 'td_marine', P1, 'D4');
+  const lance = R.dev.give(s, P1, 'ar_lance');
+  const targets = R.legal(s, P1).filter(a => a.t === 'arm' && a.iid === lance).map(a => a.u);
+  assert.deepEqual([...targets], [k.id], 'only knights in Banner range');
+  assert.ok(!targets.includes(far.id));
+  let r = act(s, { t: 'arm', iid: lance, u: k.id });
+  assert.equal(r.state.p[P1].cmd, s.p[P1].cmd - 1, 'Arms cost Command');
+  const mods = [];
+  assert.equal(R.stat(r.state, r.state.units[k.id], 0, sq('D2'), null, mods), 16);
+  assert.deepEqual([...mods].map(m => m.src), ['might', 'arms']);
+  const relic = R.dev.give(r.state, P1, 'ar_relic');
+  r = act(r.state, { t: 'arm', iid: relic, u: k.id });
+  assert.ok(r.state.p[P1].barrow.includes(lance), 'the Lance goes to the Barrow');
+  assert.equal(R.stat(r.state, r.state.units[k.id], 0, sq('D2'), null, null), 14);
+  r = act(r.state, { t: 'lmove', sq: sq('D2') });                        // the Leader steps onto it (R9)
+  assert.ok(r.state.p[P1].barrow.includes(relic) && r.state.p[P1].barrow.includes(k.iid));
+  // grants: a Warhorse makes it Mounted (2 in a line), a Griffin Saddle lets it fly
+  let t = blank();
+  const h = R.dev.place(t, 'td_marine', P1, 'C2', { arms: 'ar_warhorse' });
+  assert.deepEqual(destsOf(t, h.id), ['A2', 'B2', 'C1', 'C3', 'C4', 'D2', 'E2']);
+  const f = R.dev.place(t, 'td_marine', P1, 'F2', { arms: 'ar_saddle' });
+  R.dev.place(t, 'td_marine', P1, 'F3');
+  assert.ok(destsOf(t, f.id).includes('F4'), 'flies over a card');
+});
+
+test('R27 Shackled: no move, engage, stance or unveil, but it can be engaged; 1 turn = to the end of its owner\'s next turn', () => {
+  let s = blank();
+  const k = R.dev.place(s, 'td_marine', P1, 'C3', { shackled: 1 });
+  assert.equal(actionsOf(s, k.id).length, 0);
+  const e = R.dev.place(s, 'ed_rally', P1, 'E3', { shackled: 1 });
+  assert.equal(actionsOf(s, e.id).length, 0, 'a set Edict can\'t move or be cast');
+  const att = R.dev.place(s, 'td_marine', P2, 'C4', { shackled: 1 });
+  R.dev.place(s, 'pl_cavalier', P1, 'C6', { veiled: 0 });
+  assert.ok(engagesOf(s, unitOn(s, 'C6').id).includes('C5>C4'), 'a Shackled card can be engaged');
+  // cast on the opponent's knight in my turn: it sits out its owner's next turn, then it's free
+  let t = blank();
+  const foe = R.dev.place(t, 'td_marine', P2, 'C5', { veiled: 0 });
+  t = cast(t, R.dev.give(t, P1, 'ed_shackles'), { tu: foe.id }).state;
+  t = endTurn(t);
+  assert.equal(actionsOf(t, foe.id).length, 0, 'Shackled through P2\'s next turn');
+  t = endTurn(endTurn(t));
+  assert.ok(actionsOf(t, foe.id).length > 0, 'free on the turn after');
+  // Wraiths are immune
+  let w = blank();
+  const wr = R.dev.place(w, 'gm_revenant', P2, 'C5', { veiled: 0 });
+  w = cast(w, R.dev.give(w, P1, 'ed_shackles'), { tu: wr.id }).state;
+  assert.equal(w.units[wr.id].sh, 0);
+});
+
+test('R28 Oaths are on from turn 1; "enters range" on a step into Banner range or the Leader\'s move', () => {
+  // Rally on turn 1
+  const s = blank({ leaders: ['pl_levy', 'wd_outlaw'] });
+  assert.equal(s.turn, 1);
+  const near = R.dev.place(s, 'pl_bowman', P1, 'C2'), far = R.dev.place(s, 'pl_bowman', P1, 'C4');
+  assert.equal(R.stat(s, near, 0, near.sq, null, null), 9 + BAL.rally);
+  assert.equal(R.stat(s, far, 0, far.sq, null, null), 9);
+  // Scout's Eye: a step into range unveils (for free); moving about inside range doesn't trigger again
+  let t = blank({ leaders: ['wd_outlaw', 'wd_ranger'] });
+  const a = R.dev.place(t, 'td_marine', P1, 'D5'), b = R.dev.place(t, 'td_marine', P1, 'C6');
+  let r = act(t, { t: 'move', u: a.id, to: sq('D6') });
+  assert.equal(r.state.units[a.id].v, 0);
+  assert.ok(ev(r.events, 'oath').some(e => e.oath === 'scout'));
+  r = act(r.state, { t: 'move', u: b.id, to: sq('C7') });
+  assert.equal(r.state.units[b.id].v, 1, 'already inside');
+  // the Leader's move brings a card into range
+  let w = endTurn(blank({ leaders: ['wd_outlaw', 'wd_ranger'] }));
+  const c = R.dev.place(w, 'td_marine', P1, 'E5');
+  r = act(w, { t: 'lmove', sq: sq('D6') });
+  assert.equal(r.state.units[c.id].v, 0);
+});
+
+test('R29 Smite and Chains never touch Legendaries; Smite uses Might after modifiers', () => {
+  let s = blank({ leaders: ['wd_outlaw', 'gm_ashen'] });              // Smite: Faith
+  const cl = R.dev.place(s, 'st_cleric', P1, 'D5');                     // Faith, Might 6
+  let r = act(s, { t: 'move', u: cl.id, to: sq('D6') });
+  assert.equal(r.state.units[cl.id], null);
+  assert.ok(ev(r.events, 'fall').some(e => e.why === 'smite'));
+  // on its home Stronghold with a Lance: 6 + 5 + 5 = 16, over the limit
+  let t = blank({ leaders: ['wd_outlaw', 'gm_ashen'] });
+  R.dev.terrain(t, 'D6', 'S');
+  const c2 = R.dev.place(t, 'st_cleric', P1, 'D5', { arms: 'ar_lance' });
+  r = act(t, { t: 'move', u: c2.id, to: sq('D6') });
+  assert.ok(r.state.units[c2.id]);
+  // Chains (Wing): the Eagle Knight is Shackled on landing in range
+  let w = blank({ leaders: ['wd_outlaw', 'td_harpooner'] });
+  const eg = R.dev.place(w, 'hl_eagle', P1, 'D4');
+  r = act(w, { t: 'move', u: eg.id, to: sq('D6') });
+  assert.ok(r.state.units[eg.id].sh > r.state.turn);
+  // a Legendary of the class is untouched (a copy of the game with the cards marked Legendary)
+  const G2 = loadGame(), R2 = G2.Rules;
+  R2.card(R2.cardIndex('st_cleric')).legend = true; R2.card(R2.cardIndex('hl_eagle')).legend = true;
+  let x = R2.newMatch(R2.testConfig(1, { map: 'open', first: 0 }), 1);
+  R2.dev.fillTerrain(x, '.'); R2.dev.setLeader(x, P1, 'wd_outlaw'); R2.dev.setLeader(x, P2, 'gm_ashen');
+  const lc = R2.dev.place(x, 'st_cleric', P1, 'D5');
+  x = R2.apply(x, { t: 'move', u: lc.id, to: R2.sqOf('D6') }).state;
+  assert.ok(x.units[lc.id], 'Smite skips a Legendary');
+  R2.dev.setLeader(x, P2, 'td_harpooner');
+  const le = R2.dev.place(x, 'hl_eagle', P1, 'F5');
+  x = R2.apply(x, { t: 'move', u: le.id, to: R2.sqOf('E6') }).state;
+  assert.equal(x.units[le.id].sh, 0, 'Chains skips a Legendary');
+});
+
+test('R30 simultaneous effects: the waiting player first, then the active one, each in reading order from its own back row', () => {
+  // P1's Berserker engages P2's veiled Thorn Witch on C4 next to P2's Murder Holes on B4. From P2's side of the
+  // table C4 comes before B4 (its reading order is a half turn of P1's), so: Witch, Murder Holes, then the Berserker.
+  let s = blank();
+  const b = R.dev.place(s, 'bd_berserker', P1, 'C3', { veiled: 0 });
+  R.dev.place(s, 'wd_witch', P2, 'C4');
+  R.dev.place(s, 'sn_murder', P2, 'B4');
+  const r = act(s, { t: 'move', u: b.id, to: sq('C4'), via: sq('C3') });
+  const order = [...r.events].filter(e => e.e === 'effect' || e.e === 'spring').map(e => R.card(e.card).id);
+  assert.deepEqual(order, ['wd_witch', 'sn_murder', 'bd_berserker']);
+  assert.equal(ev(r.events, 'clash')[0].av, 15 - 5 + 4);
+  // start of turn: P1's Spiked Barricade (the waiting player's) before P2's Field Chaplain
+  let t = blank();
+  R.dev.place(t, 'sn_barricade', P1, 'C5');
+  R.dev.place(t, 'st_chaplain', P2, 'D5', { veiled: 0 });
+  R.dev.place(t, 'td_marine', P2, 'C6', { veiled: 0 });
+  const r2 = act(t, { t: 'end' });
+  const o2 = [...r2.events].filter(e => e.e === 'effect' || e.e === 'spring').map(e => R.card(e.card).id);
+  assert.deepEqual(o2, ['sn_barricade', 'st_chaplain']);
+});
 
 /* ---------- Winning, losing and leaving ---------- */
 test('R31 checkmate: boxed at the end of a turn is check; still boxed at the end of their next turn loses', () => {
