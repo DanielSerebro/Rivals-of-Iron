@@ -1,0 +1,79 @@
+/* =========================================================
+   Rivals of Iron — styles
+   Menus are an illuminated manuscript: cream vellum, gilt, red rubrics.
+   Dark mode (html.menu-dark, on by default) is the same page by candlelight.
+   ========================================================= */
+:root {
+  --uz: 1;                     /* UI zoom for big windows (UI.applyZoom) */
+  --vellum: #efe3c6;
+  --vellum-2: #e4d3ab;
+  --ink: #2a1e14;
+  --muted: #6b5a44;
+  --rubric: #9b1c1c;
+  --gilt: #c9a24a;
+  --gilt-hi: #ead08a;
+  --gilt-lo: #8a6a26;
+  --night: #1a1512;
+  --f-display: 'Uncial Antiqua', 'Alegreya', Georgia, serif;
+  --f-text: 'Alegreya', Georgia, 'Times New Roman', serif;
+}
+html.menu-dark {
+  --vellum: #2b2219;
+  --vellum-2: #1e1812;
+  --ink: #ecdcb8;
+  --muted: #a9926c;
+  --rubric: #d4553f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--ink); font-family: var(--f-text); font-size: 18px; font-variant-numeric: oldstyle-nums; }
+button { font: inherit; color: inherit; }
+#app { position: fixed; inset: 0; }
+.screen { position: absolute; inset: 0; display: none; }
+.screen.on { display: flex; }
+
+/* ---------- title: a manuscript page ---------- */
+.paper-scr {
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 40%, rgba(60, 35, 10, .28) 100%),
+    radial-gradient(circle at 20% 15%, var(--vellum) 0, var(--vellum-2) 70%);
+}
+html.menu-dark .paper-scr {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 190, 90, .10) 0, transparent 55%),
+    radial-gradient(ellipse at 50% 40%, transparent 35%, rgba(0, 0, 0, .55) 100%),
+    radial-gradient(circle at 50% 20%, var(--vellum) 0, var(--vellum-2) 75%);
+}
+#scr-title { align-items: center; justify-content: center; flex-direction: column; }
+.t-page { zoom: var(--uz); display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 40px 64px; position: relative; }
+.t-page::before {           /* gilt double rule round the page */
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 1px solid var(--gilt); outline: 1px solid var(--gilt-lo); outline-offset: 5px; border-radius: 2px;
+}
+.t-logo { font-family: var(--f-display); font-size: 84px; line-height: 1; letter-spacing: .02em; margin: 0; text-align: center; color: var(--ink); }
+.t-logo .of { display: block; font-size: 30px; color: var(--muted); margin: 6px 0; }
+.t-logo .big { color: var(--rubric); }
+.t-logo .big::first-letter { color: var(--gilt); text-shadow: 0 1px 0 var(--gilt-lo); }
+.t-sub { font-style: italic; color: var(--muted); margin: -12px 0 0; }
+.t-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; min-width: 460px; }
+.t-btn {
+  padding: 12px 22px; border: 1px solid var(--gilt-lo); border-radius: 3px; cursor: pointer;
+  background: linear-gradient(var(--vellum), var(--vellum-2)); box-shadow: inset 0 0 0 1px rgba(234, 208, 138, .35);
+  font-size: 20px; text-align: center;
+}
+.t-btn.primary { grid-column: 1 / -1; font-family: var(--f-display); font-size: 26px; color: var(--rubric); }
+.t-btn:disabled { opacity: .55; cursor: default; }
+.t-btn:not(:disabled):hover { border-color: var(--gilt); box-shadow: inset 0 0 0 1px var(--gilt-hi); }
+.t-btn.quit { grid-column: 1 / -1; }
+.t-version { position: absolute; top: 12px; right: 16px; color: var(--muted); font-size: 14px; }
+.t-note { color: var(--muted); font-size: 14px; }
+
+/* ---------- title over the (temporary) key art ---------- */
+#scr-title.has-art { background: #000 url(../img/title-bg.jpg) center top / cover no-repeat; justify-content: flex-end; }
+#scr-title.has-art::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, transparent 45%, rgba(10, 7, 5, .55) 75%, rgba(10, 7, 5, .85)); }
+#scr-title.has-art .t-page { margin-bottom: 4vh; padding: 22px 40px; gap: 14px;
+  background: rgba(30, 22, 15, .78); border-radius: 4px; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); --ink: #ecdcb8; --muted: #b89f78; color: var(--ink); }
+#scr-title.has-art .t-logo, #scr-title.has-art .t-sub { display: none; }
+#scr-title.has-art .t-btn { background: linear-gradient(#3a2d20, #271e15); }
+#scr-title.has-art .t-btn.primary { color: #e98a6a; }
+#scr-title.has-art .t-version { color: #d9c49a; z-index: 1; }
