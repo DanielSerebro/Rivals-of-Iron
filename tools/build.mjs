@@ -28,7 +28,7 @@ const args = new Set(process.argv.slice(2));
 const wantDesktop = !args.has('--web') && !args.has('--no-desktop');
 
 // everything the game needs at runtime
-const GAME = ['index.html', 'css', 'js', 'fonts', 'icons', 'img'];
+const GAME = ['index.html', 'css', 'js', 'fonts', 'icons'];   // add 'img' back when the game has pictures
 const log = (...a) => console.log('›', ...a);
 
 const EDITIONS = [

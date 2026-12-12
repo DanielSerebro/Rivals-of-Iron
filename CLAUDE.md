@@ -10,14 +10,14 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 
 | WP | Package | Status | Branch | Notes |
 |---|---|---|---|---|
-| 0 | Scaffold | done | `wp0-scaffold` | Title screen over the temporary key art; web, single file, dev file and `RivalsOfIron.exe` build. |
+| 0 | Scaffold | done | `wp0-scaffold` | Manuscript title screen; web, single file, dev file and `RivalsOfIron.exe` build. |
 | 1 | Rules core | **done, awaiting your review** (checkpoint) | `wp1-rules` | R1–R22, R31–R36 pass; 8 maps pass; 10,000 checked random games end cleanly; bench far inside budget (see Performance). |
 | 2 | Effects | next | | R23–R30 are `test.todo` in `tools/tests/rulings.test.mjs`. Hooks marked `WP2` in rules.js. |
 | 3–17 | | not started | | |
 
 ### Deviations from the plan
 - **WP0 pulled in from WP1:** `MAPS` and `RULINGS` text went into `data.js` during the scaffold so the title could count them.
-- **Key art (temporary):** `art/store/key-art.jpg` (the user's working key art, AI-generated: declare on Steam). `img/title-bg.jpg` is a 1600 px copy used as the title backdrop. App icons are still placeholder shields from `tools/make-icons.mjs` until `tools/store-art.mjs` exists (WP16).
+- **Key art (temporary):** `art/store/key-art.jpg` (the user's working key art, AI-generated: declare on Steam). For store art only (WP16): **don't use it as an in-game background**, the user disliked it behind the title. The title is the manuscript page. App icons are placeholder shields from `tools/make-icons.mjs` until `tools/store-art.mjs` exists.
 - **Pulled forward from WP2 into WP1** (needed by rulings in R1–R22): setting veiled Snares/Edicts (as the turn's muster) so R10 can erase or spring them; `on: 'unveil'` effects `shackle` / `push` / `destroy` on the attacker so R15 is real; Shackle state (`sh`) so R1/R27 timing works. Snare/Edict effects, Arms, Oath effects and set cards acting are still WP2.
 - **Pulled forward from WP5:** the 8 maps and `tools/maps-check.mjs` (the start brief asked for them in WP1). `genMap` and the editor stay in WP5.
 - **No PWA:** the web build is for desktop browsers and itch.io, so there's no service worker or manifest (Spillover had both for phones).

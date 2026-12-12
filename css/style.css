@@ -67,13 +67,3 @@ html.menu-dark .paper-scr {
 .t-version { position: absolute; top: 12px; right: 16px; color: var(--muted); font-size: 14px; }
 .t-note { color: var(--muted); font-size: 14px; }
 
-/* ---------- title over the (temporary) key art ---------- */
-#scr-title.has-art { background: #000 url(../img/title-bg.jpg) center top / cover no-repeat; justify-content: flex-end; }
-#scr-title.has-art::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(to bottom, transparent 45%, rgba(10, 7, 5, .55) 75%, rgba(10, 7, 5, .85)); }
-#scr-title.has-art .t-page { margin-bottom: 4vh; padding: 22px 40px; gap: 14px;
-  background: rgba(30, 22, 15, .78); border-radius: 4px; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); --ink: #ecdcb8; --muted: #b89f78; color: var(--ink); }
-#scr-title.has-art .t-logo, #scr-title.has-art .t-sub { display: none; }
-#scr-title.has-art .t-btn { background: linear-gradient(#3a2d20, #271e15); }
-#scr-title.has-art .t-btn.primary { color: #e98a6a; }
-#scr-title.has-art .t-version { color: #d9c49a; z-index: 1; }
