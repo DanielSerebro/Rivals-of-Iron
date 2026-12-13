@@ -476,7 +476,24 @@ K('sw_plains_cavalier', 'Cavalier of the Vale', 'plains', 'sword', ['mounted'], 
 
 **Authoring:** a generator (`tools/cards-gen.mjs`) drafts stat lines from a per-domain curve and an ability pool, and writes `cards.draft.json` for review (names, flavour text and effect choice by hand or an LLM pass). Only rows marked `ok` go into `js/cards.js`, like Spillover's `recipes.json` → `art.js`. Abilities are a small vocabulary of effect verbs (`on: 'unveil' | 'engage' | 'muster' | 'fall' | 'turnStart'`, `do: 'buff' | 'shackle' | 'push' | 'draw' | 'destroy' | 'raise' | 'terrain' | 'unveil'`, `target`, `n`) so the rules engine, the AI and the encyclopedia all read the same data and 300 cards don't mean 300 hand-coded functions.
 
-**Card art:** for the prototype, procedural **heraldic portraits** in `js/icons.js` style: a layered SVG knight bust (helm, crest, pauldrons, weapon) tinted by domain, with a generated coat of arms on the shield (seeded by card id). That's consistent, offline and free; commissioned or AI art can replace it later (declare AI art on Steam). Card frames per domain, class glyph in the corner, Command pips, Might/Counter at the bottom.
+**Card art:** painted figures in a **medieval tapestry** style (woven linen, wool dye colours, bold dark outlines, flat 2D), sliced from the Gemini character sheets in `CharacterSheets/`. These replace the procedural SVG portraits first planned here. It's AI art: **declare it on Steam**. Card frames per domain, class glyph in the corner, Command pips, Might/Counter at the bottom.
+
+#### From sheets to cards (WP7)
+
+**What's in `CharacterSheets/`** (git-ignored, about 200 MB, so keep a backup)**:** 61 sheets, `characterSheet_1.jpeg` … `characterSheet_61.jpeg`, each 2688×1512 with a 4×2 grid of 8 figures on plain parchment (`#E9E2D0`): 488 figures for about 300 cards. Cells are numbered 1–8, left to right, top row first. Sheets 1–10 were prompted by domain and theme (Plains, Woodland, Highlands, Tidelands, Badlands, Stronghold, Gravemoor, Arms and mounts, Snares and Edicts, Legendaries); the rest are mixed.
+
+**The tool: `tools/art-slice.mjs`**, reusable, so a new sheet is only a new file plus a manifest line. It runs under the Electron already installed in `desktop/` (its canvas does the image work), so the game and tools gain no new dependency.
+- **Cut:** start from the grid cell, then find the figure itself by its difference from the background, so a spear or wing that crosses a cell line isn't cropped. Warns on a figure that touches its neighbour or the sheet edge.
+- **Normalise:** the same output size, baseline (feet) and margin for every card, background matched to one parchment colour. An option cuts the background to transparency for figures that sit on a domain frame or the board.
+- **Catalogue:** `art/catalogue.json`, one row per figure (`sheet-cell`): what it shows, domain, class, traits, kind it suits (knight, Snare, Edict, Arms, Leader), a quality mark and a reject reason.
+- **Assignment:** `art/cards.json` maps card id → `sheet-cell`; the tool writes `art/cards/<cardId>.webp`. Only assigned figures are built and shipped; the sheets themselves never are.
+- **Review page:** `tools/art.html` shows the whole catalogue (filter by domain, class, trait, unused) and every card with its figure, so a pick can be swapped by hand.
+
+**Choosing the figures.** Claude looks through every sheet, fills the catalogue and picks the best figure for each card. Reject: real-world religious symbols (some sheets show crosses, a bishop and monks), anachronisms, broken anatomy or weapons, and near-duplicates (several themes repeat across sheets: keep the better one). No figure is used on two cards.
+
+**Order with WP6:** the catalogue is made *first*, so WP6 names and describes each card to fit a figure that exists (a rider card gets a rider).
+
+**Asking for more figures.** Where the catalogue can't cover a slot (Winged knights are the likely shortage: 4 per domain, 28 in all, are planned and few sheets have flyers), Claude writes a ready-to-paste prompt, adapted from `tools/art-prompt.md`, naming each figure wanted. The user generates it in Gemini with the cached style `@medieval_tapestry_weave`, adds the files to `CharacterSheets/` under the next numbers, and the tool picks them up.
 
 ---
 
@@ -510,7 +527,7 @@ js/
                 view(state, p) (redacted: hides hands, deck order, veiled cards). Seeded RNG. No DOM, no timers.
   ai.js         AI: plays from view(state, p) only (no peeking), difficulty tiers, AI deck builder
   net.js        Net: transport-agnostic client (adapters: local, ws, steam)
-  icons.js      Drawn SVG: class glyphs, domain crests, traits, procedural knight portraits + heraldry
+  icons.js      Drawn SVG: class glyphs, domain crests, traits, heraldry, card frames' ornaments
   save.js       Save/Store (meta, decks, settings), same Store/backup scheme as Spillover
   scores.js, audio.js   Procedural SFX + public-domain early music as text scores
   fx.js         Particles, floaters, clash callouts, shake
@@ -526,10 +543,11 @@ tools/
   build-server.mjs   Node SEA → dist/server/RivalsOfIron-Server.exe (+ a Dockerfile, so the server also runs on a Linux host)
   duel-sim.js        Headless AI vs AI (section 10)
   cards-gen.mjs      Card drafting / validation / DC check
+  art-slice.mjs      Cuts card art out of the character sheets (section 6, "From sheets to cards")
   gdd/               Encyclopedia
   trailer/           Trailer director + shorts + rec.js / OBS helper
   tests/             node --test: rules engine unit tests and replay regression tests
-desktop/  fonts/  icons/  art/
+desktop/  fonts/  icons/  art/ (card art, catalogue)   CharacterSheets/ (source sheets, never shipped)
 ```
 
 **The engine contract** (everything hangs off this):
@@ -600,12 +618,12 @@ Speed is a feature here, not a clean-up pass at the end. Every work package has 
 | Rules engine | `legal()` and `apply()` well under a millisecond. The sim runs at least 100 full random games per second on one core. |
 | AI | Runs in a **Web Worker**, so it can never freeze the screen. Time limits per turn: Squire 50 ms, Knight 250 ms, Warlord 1 s (the search stops at the limit and plays its best move so far). |
 | Network | Messages under 1 KB (actions and state diffs, never the full state except on reconnect). A move shows on the other screen within 100 ms on LAN. A community server relays hundreds of matches per process. |
-| Size | Game files (everything but Electron itself) under 10 MB: subset fonts, compressed images, no unused code. |
+| Size | Game files (everything but Electron itself) under 25 MB, card art included (WebP, about 512 px tall, 40 KB or less each): subset fonts, compressed images, no unused code. |
 
 **How it's built to be fast**
 - **Rules:** a compact board (typed arrays, small integer ids), no allocation in hot loops, and a fast state copy for AI search instead of a deep clone.
 - **Board:** layered canvases. The terrain layer is drawn once per match; the cards, highlights and effects layers redraw only when they change, and only the parts that changed.
-- **Card faces:** the procedural portraits and frames are rendered once per card and size into cached bitmaps, never redrawn every frame.
+- **Card faces:** the figure and its frame are rendered once per card and size into cached bitmaps, never redrawn every frame. Art loads once, before the match starts.
 - **Animation:** only `transform` and `opacity` in CSS. No layout reads inside animation loops, no CSS filters or blur on moving things, `zoom` rather than `transform: scale` for crisp text (Spillover lessons). Particles come from a pool with a cap, and audio voices have a cap (Spillover's voice limit).
 - **DOM:** the hand and HUD reuse their elements instead of rebuilding them.
 - **Electron:** one window, no Node in the page, and pausing when the window loses focus (Spillover's auto-pause).
@@ -721,17 +739,19 @@ The aim: every action looks and feels good, and the board always shows who won a
 
 ### Art direction: the war table
 
-- **The board is a lord's campaign table**, seen from slightly above. The 7×7 map is painted on vellum like an old map, one vignette per terrain: wheat strokes for Plains, ink-hatched trees for Woodland, peak glyphs for Highlands, wave lines for Tidelands, cracked ochre for Badlands, flagstones for Stronghold, mist and crosses for Gravemoor. Ramparts are drawn walls and the Mire is dark water. Candlelight, a compass rose and campaign clutter (quills, a dagger, wax) sit round the edge.
+**The visual language is a medieval tapestry** (think Bayeux and the millefleurs hangings): woven linen texture, spun-wool dye colours, bold dark outlines, flat 2D with no 3D shading, and parchment-cream ground (`#E9E2D0`). Card art, board, frames and effects all follow it.
+
+- **The board is a war tapestry spread on a lord's campaign table**, seen from slightly above. The 7×7 map is woven and stitched, one motif per terrain: wheat sheaves for Plains, flat stylised trees for Woodland, stacked peaks for Highlands, banded waves for Tidelands, cracked ochre for Badlands, masonry for Stronghold, mist and grave mounds for Gravemoor. Squares are divided by stitched seams, the board has a Bayeux-style border band, Ramparts are stitched walls and the Mire is dark water. Candlelight and campaign clutter (quills, a dagger, wax) sit round the edge.
 - **Pieces are cards standing in carved wooden stands** (DOTR stood its cards up too), each with a small pennant in its house's colours. Veiled cards show the house card back. Counter stance turns the stand 90° and raises a shield token.
-- **The menus are an illuminated manuscript:** cream vellum, gilt initials, marginalia, red rubrics. Dark mode is the same page by candlelight. This is Spillover's cream paper and dark mode, re-dressed, with books for the Codex, How to play and Credits.
+- **The menus stay an illuminated manuscript** (cream vellum, gilt initials, red rubrics), moved toward the tapestry: the same woven parchment ground, woven border bands in place of pen marginalia, and tapestry figures as illustrations. Dark mode is the same page by candlelight. Books for the Codex, How to play and Credits.
 - **Heraldry ties it together.** Each player picks a house: a field tincture and a charge (lion, tower, stag, rose…). It shows on pennants, the Leader's banner, the card backs and the victory page. Friend and foe also differ by pennant direction and an outline, never by colour alone.
-- **Domain palettes** follow heraldic tinctures: Plains *Or* (gold), Woodland *Vert*, Highlands *Argent* (silver), Tidelands *Azure*, Badlands *Gules* (red), Stronghold stone grey, Gravemoor *Sable* and *Purpure* (black and purple). Each domain also gets a pattern (Spillover's colour-pattern approach) for colour-blind players.
+- **Domain palettes** follow heraldic tinctures, in wool-dye shades: Plains *Or* (gold), Woodland *Vert*, Highlands *Argent* (silver), Tidelands *Azure*, Badlands *Gules* (red), Stronghold stone grey, Gravemoor *Sable* and *Purpure* (black and purple). The figures' own colours don't follow these, so the frame and pennant carry the domain. Each domain also gets a pattern (Spillover's colour-pattern approach) for colour-blind players.
 - **Type:** an OFL blackletter or uncial face for titles and callouts only, a readable serif (e.g. Alegreya or EB Garamond) for everything else, and bold old-style figures for stats.
 
 ### Cards
 
 - **One frame material per domain:** gilded wheat (Plains), carved oak (Woodland), slate (Highlands), verdigris bronze (Tidelands), rusted iron (Badlands), dressed stone (Stronghold), bone (Gravemoor). Snares are iron-bound, Edicts are sealed scrolls, Arms hang on an armoury rack.
-- **Readable at a glance on the board:** name, portrait, class glyph (top left, in a small shield), Command as candle pips, **Might** in a sword seal (bottom left) and **Counter** in a shield seal (bottom right). Ability text lives in the inspect view and the tooltip.
+- **Readable at a glance on the board:** name, figure, class glyph (top left, in a small shield), Command as candle pips, **Might** in a sword seal (bottom left) and **Counter** in a shield seal (bottom right). Ability text lives in the inspect view and the tooltip. At board size the figure must still read, so the tool keeps a consistent margin and a board-size crop can be set per card.
 - **Changed stats are coloured** (green up, red down), and hovering one shows the breakdown: `18 + 5 Plains + 3 Sword over Bow = 26`.
 - **Legendaries** get a slow gilt shimmer and an animated border.
 
@@ -807,7 +827,7 @@ Every effect here has to fit the frame budget in "Performance and optimization" 
 | 0 | **Repo setup** | `git init`, folder layout, `CLAUDE.md`, `version.js`, fonts, dev.js gating, `build.mjs --web` producing the web app and single file. Copy-adapt Spillover's build, desktop and store-art scripts, leaving out Android (copied *from*, never written *into* Spillover). |
 | 1 | **Rules engine + tests** | `rules.js` with the full turn, mustering, movement, Clash/Counter, triangle, terrain, Oaths, Snares/Edicts/Arms, win conditions; ~30 test cards; `node --test` suite; random-vs-random sim finishes 10,000 games without errors. |
 | 2 | **Playable offline** | Board, HUD, hand, muster ring, move/engage previews with predicted results, the event-driven animation queue with basic moves and clashes (section 12), Barrow viewer; mouse, keyboard and pad; hotseat and vs a greedy AI. |
-| 3 | **300 cards** | Generator + review pass + `cards.js`; procedural portraits and heraldry; card frames; the ability vocabulary covers every card. |
+| 3 | **300 cards** | Generator + review pass + `cards.js`; tapestry card art sliced from the character sheets; card frames; the ability vocabulary covers every card. |
 | 4 | **Decks** | Deck builder (filters, curve and DC bars, exact-size validation, copy limits), Leader pick with Oath preview, saved decks, deck codes to share, starter decks per domain. |
 | 5 | **AI + balance** | Three difficulties, AI deck builder obeying the DC rule, the sim's report, a first balance pass to the targets in section 10. |
 | 6 | **Online** | Server exe, lobby UI (list, create with deck size/DC cap/timer/password, join by address), in-match sync, reconnect, LAN host + discovery in desktop, Steam adapter stub (the real Steam integration is the last step). Two machines play a full match over the internet. |
@@ -841,12 +861,12 @@ How the game gets built with Claude Code running **Opus 5.5** (`claude-opus-5-5`
 | 3 | **Sim + baseline AI:** `duel-sim.js`, random and greedy players, reports | 2 | Sim reports per section 10; greedy beats random 95%+ | First report |
 | 4 | **Board and HUD:** canvas board, hand, previews, event animation queue, mouse/keyboard/pad, hotseat and vs greedy AI | 3 | Full match playable in the browser | **First play** |
 | 5 | **Maps:** `MAPS`, `maps-check.mjs`, `genMap`, editor in dev panel | 1 | The 8 maps pass the checks; per-map sim report | Map feel |
-| 6 | **Card set:** `cards-gen.mjs`, 300 drafts, review page `tools/cards.html`, import to `cards.js` | 2 | 300 cards in, DC formula checked, every ability uses known verbs | **Names and flavour, one domain at a time** |
-| 7 | **Card look:** procedural portraits and heraldry, domain frames, `tools/portraits.html` | 0 | Every card renders; gallery page | Art direction |
+| 6 | **Card set:** `cards-gen.mjs`, 300 drafts written to fit the catalogued figures, review page `tools/cards.html`, import to `cards.js` | 2, 7 (catalogue) | 300 cards in, DC formula checked, every ability uses known verbs | **Names and flavour, one domain at a time** |
+| 7 | **Card art and look:** first `tools/art-slice.mjs`, the catalogue of every figure and `tools/art.html`; then (with WP6) a figure for every card, and tapestry domain frames | 0 | Every card has its own figure and renders; review page; any missing figures asked for by prompt | **Figure picks**, art direction |
 | 8 | **Decks:** deck builder, Leader pick, saves, deck codes, starter decks | 4, 6 | Legal decks only (R36); codes round-trip | Builder flow |
 | 9 | **AI levels + balance:** Squire / Knight / Warlord, AI deck builder (DC ≥ player's), balance loops with `TUNE` | 3, 6 | Section 10 targets met; Warlord beats Knight ~70% | **Balance report** |
 | 10 | **Online (P2P, no running costs):** `net.js` protocol with lockstep, commit-and-reveal shuffles and cards, end-of-match verification and per-turn state hashes; LAN host and discovery; direct connect; reconnect by log replay; community lobby/relay server exe | 2, 4 | Two machines finish a match over LAN, direct connect and a community relay; tests show a tampered game is caught (stacked deck, faked reveal, over-cap deck); nothing depends on a server we run | **Two-machine test** |
-| 11 | **Look and juice:** section 12 in full, `tools/fx.html` | 4, 7 | Every moment in the juice table; perf replay within budget on the Steam Deck through Proton | **Feel pass** |
+| 11 | **Look and juice:** section 12 in full (including the tapestry repaint of the board and menus), `tools/fx.html` | 4, 7 | Every moment in the juice table; perf replay within budget on the Steam Deck through Proton | **Feel pass** |
 | 12 | **Audio and music:** SFX, early-music scores (copy and adapt Spillover's score tools) | 4 | Every action has a sound; `music-check` passes | Listen |
 | 13 | **Encyclopedia** (`tools/gdd/`): rules, rulings, cards, maps, calculator | 6 | Every page built from game data | Skim |
 | 14 | **Menus, tutorial, books:** title, How to play, Codex, settings, coach | 8, 11 | New player finishes the tutorial without help | Watch someone play |
@@ -858,7 +878,7 @@ How the game gets built with Claude Code running **Opus 5.5** (`claude-opus-5-5`
 - **WP0–3 run one after another.** They set the engine's API (`newMatch`, `legal`, `apply`, `view`, the event list), which everything else builds on. After WP3 the API is frozen; a later change gets a note in `CLAUDE.md` and runs in its own session.
 - **After WP3, three lanes can run as parallel sessions,** each in its own git worktree so they never edit the same files:
   - **A, play and feel:** WP4 → 11 → 14 (`board.js`, `ui.js`, `fx.js`, css).
-  - **B, content:** WP5, 6, 7 → 13 (`data.js` maps, `cards.js`, `icons.js`, tools).
+  - **B, content:** WP5 → WP7 (slicer and catalogue) → 6 → 7 (assignment and frames) → 13 (`data.js` maps, `cards.js`, `icons.js`, `art/`, tools).
   - **C, online:** WP10 (`net.js`, `server/`). The Steam transport (SDR) waits for WP17.
 - **Steam comes last (WP17),** after the desktop build is complete. Until then `net.js` keeps a `steam` adapter stub with the same interface, so nothing else has to change when it's filled in.
 - WP9 (balance) starts once WP6 has a first full domain and reruns after every content batch.
@@ -880,7 +900,7 @@ Rough numbers for Claude Code on Opus 5.5 doing the building. "Claude hours" is 
 | 4 | Board and HUD | 2–3 | 5–8 | 1–2 h (first play) |
 | 5 | Maps | 1 | ~2 | 30 min |
 | 6 | 300 cards | 3–4 | 6–8 | **4–6 h** (names, flavour, abilities, one domain at a time) |
-| 7 | Card look | 2 | 4–5 | 1 h |
+| 7 | Card art and look | 2–3 | 5–7 | 1–2 h (figure picks, any new Gemini sheets) |
 | 8 | Decks | 1–2 | ~3 | 30 min |
 | 9 | AI levels + balance | 2–3 | 5–8 (sim runs are most of it) | 1–2 h |
 | 10 | Online (P2P with commit and reveal) | 3–4 | 8–11 | 1–2 h (two-machine test) |
@@ -900,7 +920,7 @@ The calendar times below are to the complete desktop game (WP0–16). Steam (WP1
 - **Three lanes in parallel after WP3** (section 14): the critical path drops to roughly 40–55 Claude hours, so about **1.5–2 weeks** to a ship-ready desktop prototype, close to Spillover's pace for three times the game.
 - **The real limits:** how quickly you get to the review checkpoints (each one can hold a lane until you answer), and your plan's usage limits, which cap how many Claude hours you get per day. Parallel sessions use them up faster.
 
-**Not included:** Steam's own review times, commissioned art to replace the generated portraits (months, done by people), and playtesting with real players, which usually sends the rules and balance round again for a few more sessions.
+**Not included:** Steam's own review times, generating any extra character sheets, commissioned art to replace the AI figures (months, done by people), and playtesting with real players, which usually sends the rules and balance round again for a few more sessions.
 
 
 ---

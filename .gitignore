@@ -8,3 +8,5 @@ node_modules/
 server/server.json
 steam/
 .env
+# source character sheets (large; only the sliced card art is committed)
+CharacterSheets/
