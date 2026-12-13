@@ -236,7 +236,7 @@ const Look = (() => {
   function cardLines(ci) {
     const c = C()[ci], out = [];
     if (c.k === 'K') {
-      if (c.charge) out.push('Charge: moves one extra square the turn it is mustered.');
+      if (c.charge) out.push('Charge: moves one extra square the turn it is mustered, if it is revealed or unveils as it moves.');
       for (const f of c.fx) out.push(fxText(f, 'K'));
     } else if (c.k === 'S') {
       out.push(TRIG[c.trigger] + (c.any ? ' On either turn.' : '') + (c.lasting ? ' Lasting: stays, springs once a turn.' : ''));

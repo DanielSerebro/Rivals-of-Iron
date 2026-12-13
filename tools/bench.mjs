@@ -83,11 +83,12 @@ const ai_turn_ms = best(3, aiTurn), ai_action_us = ai_turn_ms * 1000 * turnStart
 const Look = G.Look;
 const refresh = s => { const v = R.view(s, s.active), d = Look.det(v), a = Look.legal(v, d); Look.scene(v, d, a); return [v, d, a]; };
 for (const s of pos) refresh(s);
-const look_refresh_us = best(5, () => { const t = now(); for (const s of pos) refresh(s); return (now() - t) / pos.length; });
+const look_refresh_us = best(9, () => { const t = now(); for (let k = 0; k < 4; k++) for (const s of pos) refresh(s); return (now() - t) / pos.length / 4; });
 const pvJobs = [];
 for (const s of pos) { const [v, d, a] = refresh(s); for (const x of a) if (x.t === 'move' && v.board[x.to] >= 0 && pvJobs.length < 400) pvJobs.push([v, d, x]); }
 for (const [v, d, x] of pvJobs) Look.preview(v, d, x);
-const look_preview_us = best(5, () => { const t = now(); for (const [v, d, x] of pvJobs) Look.preview(v, d, x); return (now() - t) / pvJobs.length; });
+// a few µs each, so many repeats per round and the best of 9 rounds, or timer noise alone moves it past 15%
+const look_preview_us = best(9, () => { const t = now(); for (let k = 0; k < 8; k++) for (const [v, d, x] of pvJobs) Look.preview(v, d, x); return (now() - t) / pvJobs.length / 8; });
 
 const res = { legal_us: +legal_us.toFixed(2), apply_us: +apply_us.toFixed(2), games_per_s: Math.round(games_per_s), ai_turn_ms: +ai_turn_ms.toFixed(2), ai_action_us: Math.round(ai_action_us), look_refresh_us: Math.round(look_refresh_us), look_preview_us: +look_preview_us.toFixed(1) };
 const higherBetter = { games_per_s: true };

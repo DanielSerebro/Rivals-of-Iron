@@ -7,8 +7,8 @@
   "ai_turn_ms": 7.2,
   "ai_action_us": 1537,
   "added_2026-12-12": "ai_turn_ms, ai_action_us (WP3)",
-  "look_refresh_us": 11,
-  "look_preview_us": 8.5,
+  "look_refresh_us": 8,
+  "look_preview_us": 6.2,
   "added_wp4": "look_refresh_us, look_preview_us",
-  "rebaselined_look": "look_refresh_us 9→11, look_preview_us 6.9→8.5 after R5/R6 changed (cards act the turn played, move-and-unveil): the random-play positions and their action counts changed"
+  "rebaselined_look": "R5/R6 change moved the random-play positions (9→11, 6.9→8.5); then the two look measures got 4×/8× repeats and best of 9 rounds (they swung ±15% on timer noise alone): now 8 and 6.2"
 }

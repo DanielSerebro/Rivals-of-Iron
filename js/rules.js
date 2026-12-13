@@ -316,14 +316,18 @@ const Rules = (() => {
   }
   const isFlyer = (s, u) => u.k === 'K' && (C[u.c].cls === C_WING || !!(trOf(s, u) & TR_WINGED));
   const isMounted = (s, u) => u.k === 'K' && !!(trOf(s, u) & TR_MOUNTED) && !isFlyer(s, u);
+  // SHOWN: a veiled knight whose moves are being worked out as "move and unveil" (it gets a revealed knight's range)
+  let SHOWN = -1;
   function moveRange(s, u) {
     if (u.k === 'L') return OM(s, u.o).steed ? BAL.steedMove : BAL.leaderMove;
     if (u.k !== 'K') return BAL.moveFoot;
-    const c = C[u.c];
+    const c = C[u.c], shown = !u.v || u.id === SHOWN;
     let r = isFlyer(s, u) ? BAL.moveWinged : isMounted(s, u) ? BAL.moveMounted : BAL.moveFoot;
-    if (!u.v && c.dom >= 0 && c.dom === s.terrain[u.sq]) r += BAL.homeMove;   // veiled knights never get the terrain move bonus
+    // readings 32, 33: the home-terrain bonus (from the square it starts on) and Charge need the knight revealed,
+    // or unveiling as it moves; a plain veiled move never gets them
+    if (shown && c.dom >= 0 && c.dom === s.terrain[u.sq]) r += BAL.homeMove;
     if ((OM(s, u.o).march & c.km) && inRange(s, u.o, u.sq)) r += BAL.march;  // Forced March
-    if (c.charge && u.mt === s.turn) r += BAL.chargeMove;                        // Charge: + move the turn it's mustered
+    if (shown && c.charge && u.mt === s.turn) r += BAL.chargeMove;               // Charge: + move the turn it's mustered
     return r > BAL.moveCap ? BAL.moveCap : r;
   }
 
@@ -465,6 +469,7 @@ const Rules = (() => {
   //          { t: 'cast', iid | u, tu?, tsq? } (an Edict from hand, or a set one by unveiling it; tu / tsq: its chosen target)
   //          { t: 'arm', iid, u } (Arms from hand onto a friendly knight in Banner range)
   //          (not offered: 'timeout', 'concede')
+  const UPS = [];
   function legal(s, p) {
     const out = [];
     if (s.over || p !== s.active) return out;
@@ -512,10 +517,16 @@ const Rules = (() => {
     for (const u of s.units) {
       if (!u || u.o !== p || u.k === 'L' || !canAct(s, u)) continue;
       if (u.k === 'K') {
-        const m0 = out.length;
         knightMoves(s, u, out);
-        // R6: a veiled knight may move and unveil where it stops, as one action (an engage unveils anyway)
-        if (u.v) for (let i = m0, m1 = out.length; i < m1; i++) if (out[i].via == null) out.push({ t: 'move', u: u.id, to: out[i].to, up: 1 });
+        // R6: a veiled knight may move and unveil where it stops, as one action (an engage unveils anyway). Its range is a
+        // revealed knight's (home terrain from the square it starts on, Charge): readings 32, 33
+        if (u.v) {
+          UPS.length = 0; SHOWN = u.id;
+          knightMoves(s, u, UPS);
+          SHOWN = -1;
+          for (const a of UPS) if (a.via == null) { a.up = 1; out.push(a); }
+          UPS.length = 0;
+        }
         if (u.v) out.push({ t: 'unveil', u: u.id });
         out.push({ t: 'stance', u: u.id });
         if (trOf(s, u) & TR_SIEGE) for (const nb of g.orth[u.sq]) if (s.terrain[nb] === T_RAMPART) out.push({ t: 'breach', u: u.id, sq: nb });

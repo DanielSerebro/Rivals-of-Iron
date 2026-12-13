@@ -63,7 +63,7 @@ test('R4 the Leader musters once and moves once, in either order; the ring follo
   assert.ok(!R.legal(t, P1).some(a => a.t === 'muster'));
 });
 
-test('R5 a card acts the turn it is played; Charge moves one extra square that turn', () => {
+test('R5 a card acts the turn it is played; Charge moves one extra square that turn (revealed, or moving and unveiling)', () => {
   let s = blank();
   s.p[P1].cmd = 12;
   s = act(s, { t: 'muster', iid: R.dev.give(s, P1, 'td_marine'), sq: sq('C2') }).state;
@@ -76,9 +76,20 @@ test('R5 a card acts the turn it is played; Charge moves one extra square that t
   let t = blank(); t.p[P1].cmd = 12;
   t = act(t, { t: 'muster', iid: R.dev.give(t, P1, 'td_raider'), sq: sq('C2') }).state;
   const r = unitOn(t, 'C2');
-  assert.ok(destsOf(t, r.id).includes('C4'), 'two steps the turn it is mustered');
+  const upTo = (st, id) => [...R.legal(st, P1)].filter(a => a.t === 'move' && a.u === id && a.up).map(a => R.sqName(a.to));
+  assert.ok(!destsOf(t, r.id).includes('C4'), 'reading 33: no Charge while it moves veiled');
+  assert.ok(upTo(t, r.id).includes('C4'), 'reading 33: Charge when it moves and unveils');
   t = endTurn(endTurn(t));
-  assert.ok(!destsOf(t, r.id).includes('C4'), 'one step after that');
+  assert.ok(!upTo(t, r.id).includes('C4'), 'one step after that');
+  // reading 32: veiled on its home terrain, a plain move is 1, a move-and-unveil gets the home bonus (from where it starts)
+  let h = blank();
+  R.dev.terrain(h, 'C3', 'P');
+  const b = R.dev.place(h, 'pl_bowman', P1, 'C3');
+  assert.ok(!destsOf(h, b.id).includes('C5'));
+  assert.ok(upTo(h, b.id).includes('C5'));
+  const hr = act(h, R.legal(h, P1).find(a => a.u === b.id && a.up && a.to === sq('C5')));
+  assert.equal(R.sqName(hr.state.units[b.id].sq), 'C5');
+  assert.equal(hr.state.units[b.id].v, 0);
   // BAL.musterWeary brings back the old rule (for the sim)
   BAL.musterWeary = true;
   try {

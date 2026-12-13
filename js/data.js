@@ -193,7 +193,7 @@ const RULINGS = [
   { id: 'R2', q: 'Who goes first', a: 'Decided at random. The first player gets no Command gain on turn 1 (starts on 4). The second player starts on 5 (BAL.secondCommand).' },
   { id: 'R3', q: 'One action per card per turn', a: 'A knight, Snare or set Edict on the board can do one thing a turn: move (an Engage is a move), unveil, or change stance.' },
   { id: 'R4', q: 'The Leader', a: 'The Leader may muster once and move once each turn, in either order. The Muster ring is wherever the Leader stands at the moment of mustering.' },
-  { id: 'R5', q: 'Acting the turn it is played', a: 'A card played from the hand (mustered or set) can take its one action the same turn. A Charge knight moves one extra square that turn.' },
+  { id: 'R5', q: 'Acting the turn it is played', a: 'A card played from the hand (mustered or set) can take its one action the same turn. A Charge knight moves one extra square that turn, if it is revealed or unveils as it moves.' },
   { id: 'R6', q: 'Unveiling', a: 'Unveiling by choice is the card\'s action: on its own, or where a veiled knight stops after a move (move and unveil are one action). Being engaged, Scout\'s Eye or an effect unveils it for free and doesn\'t use its action.' },
   { id: 'R7', q: 'Paths', a: 'Movement goes one square at a time, orthogonally; no diagonal movement. A card can\'t pass through any other card. Winged knights fly over cards and Ramparts but must end on a square they could stand on.' },
   { id: 'R8', q: 'Engaging mid-move', a: 'Moving into an enemy ends the move and starts the clash. A Mounted knight may move 1 and then engage with its second step.' },

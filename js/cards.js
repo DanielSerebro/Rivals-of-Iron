@@ -11,7 +11,7 @@
      Forced March and Quartermaster cover the Leader's own domain; Dread, Chains and Smite the class its class beats.
 
    The ability vocabulary (one shape for the engine, the AI and the encyclopedia; no per-card code):
-     'charge'   a knight that moves BAL.chargeMove extra squares the turn it's mustered (R5)
+     'charge'   a knight that moves BAL.chargeMove extra squares the turn it's mustered, revealed or unveiling as it moves (R5, reading 33)
      { on, do, target, n, ... }
        on (knights only)  'unveil'    when it's unveiled (engaged, by choice, by an effect or Scout's Eye)
                           'engage'    when it engages, before the clash

@@ -33,7 +33,7 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 - **WP4: one engine API change** (the `fizzle` event, see "Engine API changes in WP4"). The clash preview steps a copy of `AI.determinize(view)` with the real `Rules.step` (`Look.preview`), so it's exact without a new export. `tools/load.mjs` also loads `look.js` (exports `Look`, `UI_T`, `HOUSES`).
 
 ### Engine API changes in WP4
-- **R5 and R6 changed by the user after the first play.** A card acts the turn it's played (no muster weariness; `BAL.musterWeary: true` brings the old rule back for sim comparisons). A veiled knight may **move and unveil** as one action: new action field `move { u, to, up: 1 }` (only for plain moves; an engage unveils anyway). Its events are `move` then `unveil` (not free). **Charge** is now +`BAL.chargeMove` (1) move on the turn it's mustered. A raised knight (reading 28) is still wearied: it gets `a = 1` when it rises on its owner's turn. In the UI: V (or the "Move and unveil" button) switches a veiled knight's move targets to the move-and-unveil ones.
+- **R5 and R6 changed by the user after the first play.** A card acts the turn it's played (no muster weariness; `BAL.musterWeary: true` brings the old rule back for sim comparisons). A veiled knight may **move and unveil** as one action: new action field `move { u, to, up: 1 }` (only for plain moves; an engage unveils anyway). Its events are `move` then `unveil` (not free). **Charge** is now +`BAL.chargeMove` (1) move on the turn it's mustered, revealed or unveiling as it moves (reading 33); a move-and-unveil gets a revealed knight's range (reading 32: `SHOWN` in `moveRange`). A raised knight (reading 28) is still wearied: it gets `a = 1` when it rises on its owner's turn. In the UI: V (or the "Move and unveil" button) switches a veiled knight's move targets to the move-and-unveil ones.
 - New event **`fizzle { u?, do, why }`**: an effect that does nothing says so, after its `effect` / `cast` event. `why`: `heavy` (a push on a Heavy knight), `blocked` (nowhere to push), `bulwark` (Bulwark stops an enemy Snare or Edict, reading 20), `wraith` (a Wraith can't be Shackled), `strong` (over a `destroy`'s `max`), `full` (`draw` with a full hand), `none` (no card in reach; `raise` with no knight to raise), `gone` (the target left before it resolved). Only pushed when events are collected, so the sim and AI are unchanged (a test checks the state hash). `viewEvents` drops `why` when the unit is the viewer's opponent's veiled card (it would tell a trait or domain). The log shows "Nothing happens. Ochre Bruiser is Heavy and can't be pushed" and the card shakes with "No effect". `raise()` inside rules.js now returns whether a knight came back.
 
 ### Engine API changes in WP3 (the API is frozen from here; later changes get a note here)
@@ -41,7 +41,7 @@ Work packages are from PLAN "Build plan with Claude Opus 5.5". They're a guide t
 - New knob `BAL.statStep` and list `STAT_KNOBS` in `data.js` (which BAL knobs SCALE multiplies). No change to `newMatch`, `legal`, `apply`, `step` or the events.
 
 ### Readings (confirmed)
-Readings picked where the plan was unclear. **All of 1–31 are confirmed by the user** (1–15 after WP1, 16–30 after WP2, 31 after WP3): treat them as rules, like PLAN's rulings. New readings go below as open questions until confirmed. Each is a one-line change.
+Readings picked where the plan was unclear. **All of 1–34 are confirmed by the user** (1–15 after WP1, 16–30 after WP2, 31 after WP3, 32–34 after WP4's R5/R6 change): treat them as rules, like PLAN's rulings. New readings go below as open questions until confirmed. Each is a one-line change.
 1. **R2 second player's Command:** starts on 5 with no gain that turn (not 5 + 3), then +3 a turn.
 2. **R1 vs "A turn" (Shackles tick at the end):** R1 wins. Shackle is stored as "until the end of turn N" (`u.sh`), which gives R27's "until the end of its owner's next turn" exactly.
 3. **"Pushed back" / "goes back to where it came from" (R15, R18):** the attacker stays on the square it engaged from. For a 1-step engage that's its start square; a Mounted knight that moved 1 then engaged stays on the middle square.
@@ -74,9 +74,8 @@ Readings picked where the plan was unclear. **All of 1–31 are confirmed by the
 30. **An attacker's `engage` effect that removes or moves the defender** cancels the clash, and the attacker stays put. A Snare defender that springs and goes to the Barrow lets a free attacker move in (a lasting one keeps it back).
 31. **"Whole numbers, round up"** (PLAN "Number scale") rounds up to a multiple of `BAL.statStep`, the smallest stat step (1 at the normal scale, so Iron Will still gives `ceil(A/2)`). This is what makes `SCALE=10` play exactly like ×1: at ×10 a half of 150 rounds to 80, as 15 → 8.
 
-**Open (from the R5/R6 change):**
-32. **Move and unveil** unveils where the knight actually stops (if a Shackle or Smite ends the move early, there), with its range as a veiled knight (no home-terrain bonus, which needs it revealed at the start).
-33. **Charge** works veiled too (a veiled Charge knight moving 2 tells the opponent only what a Mounted one already does).
+32. **Move and unveil** moves with a revealed knight's range: a veiled knight on its home terrain moves 2 (the bonus counts from the square it starts on) and unveils where it stops (if a Shackle or Smite ends the move early, there). A plain veiled move never gets the home bonus.
+33. **Charge** needs the knight revealed, or moving and unveiling: a plain veiled move never gets the extra square.
 34. **A raised knight** still can't act the turn it rises (reading 28 kept), though mustered ones now can.
 
 ## Running it
@@ -196,8 +195,10 @@ Budgets in PLAN "Performance and optimization". The baseline (`tools/bench-basel
 | Random games, one core | 1,660/s (WP1) | ~2,000/s | ≥ 100/s |
 | Greedy AI, whole turn (no limit) | 7.2 ms (WP3) | 7.2 ms | < 50 ms (Squire's limit) |
 | Greedy AI, per action | 1,537 µs (WP3) | ~1,540 µs | < 10 ms |
-| Board refresh, pure part (`look_refresh_us`: view → determinize → legal → scene) | 9 µs (WP4) | 9 µs | < 2 ms |
-| Clash preview (`look_preview_us`) | 6.9 µs (WP4) | ~6 µs | < 1 ms |
+| Board refresh, pure part (`look_refresh_us`: view → determinize → legal → scene) | 8 µs (WP4, re-saved) | 8 µs | < 2 ms |
+| Clash preview (`look_preview_us`) | 6.2 µs (WP4, re-saved) | 6.2 µs | < 1 ms |
+
+The two look figures were re-saved after the R5/R6 change (different random-play positions) and steadier timing (many repeats, best of 9): see `rebaselined_look` in the baseline file.
 
 **WP4 profiling (browser, dev perf overlay and `Board.stats`).** Canvas drawing can't run in Node, so the bench measures only the pure part; the canvas was profiled in the preview at 1280×720: a whole clash (select, preview, commit, close-up, fall, damage, Resolve bar) took **no long tasks**, the longest board frame was **0.8 ms** (2.7 ms worst seen, the first frame of a match that draws the terrain), the terrain layer was drawn **once** per match, and an idle board drew **0 frames** over 2 s. Card faces: about 10 cached bitmaps a match. Re-run with the perf overlay (dev panel → perf) after big board changes; a hidden browser pane throttles rAF, so read frame pacing only with the window visible.
 
