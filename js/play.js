@@ -112,7 +112,7 @@ const Play = {
     this.pvCache.clear();
     if (this.sel) {        // keep the selection if it can still act
       const T = Look.targets(this.view, this.acts, this.sel);
-      if (Look.hasTargets(T)) this.T = T; else { this.sel = null; this.T = null; }
+      if (Look.hasTargets(T)) { this.T = T; this.applyUp(); } else { this.sel = null; this.T = null; this.upMode = false; }
     } else this.T = null;
     this.via = null;
     Board.sync(this.sc);
@@ -134,10 +134,24 @@ const Play = {
 
   /* ---------- selection and targets ---------- */
   select(sel) {
+    if (!sel || !this.sel || sel.kind !== this.sel.kind || sel.u !== this.sel.u) this.upMode = false;
     this.sel = sel; this.via = null;
     this.T = sel ? Look.targets(this.view, this.acts, sel) : null;
+    this.applyUp();
     if (sel && !Look.hasTargets(this.T) && sel.kind === 'hand') { /* a card with nothing to do: still shown, so you can read it */ }
     this.drawHand(); this.updateMarks(); this.updateActs(); this.updateInspect(); this.updatePreview();
+  },
+  // a veiled knight's moves: plain, or "move and unveil where it stops" (R6, one action), switched with V or the button
+  applyUp() {
+    const T = this.T;
+    if (!T || !T.moveUp.size) return;
+    if (!T.moveStep) T.moveStep = T.move;
+    T.move = this.upMode ? T.moveUp : T.moveStep;
+  },
+  toggleUp() {
+    if (!this.T || !this.T.moveUp.size) return;
+    this.upMode = !this.upMode;
+    this.applyUp(); this.updateMarks(); this.updateActs();
   },
   selSq() {
     if (!this.sel) return -1;
@@ -201,6 +215,7 @@ const Play = {
     if (this.via) return HUD.actions('Pick the square to engage from: its terrain counts in the clash (R14). Click the target again for the first one.', []);
     if (!this.sel) return HUD.actions('Select a card on the board or in your hand. Tab cycles your cards, 1–5 your hand, L your Leader, ? the keys.', []);
     const btns = (T ? T.buttons : []).map(b => ({ key: b.key, label: b.label, cb: () => this.commit(b.act) }));
+    if (T && T.moveUp.size) btns.push({ key: 'V', label: this.upMode ? 'Move and unveil: on' : 'Move and unveil: off', cb: () => this.toggleUp() });
     let hint;
     if (this.sel.kind === 'leader') hint = T && T.move.size ? 'Move your Leader (once a turn). Stepping onto your own card sends it to the Barrow (R9).' : 'Your Leader has moved this turn.';
     else if (this.sel.kind === 'hand') {
@@ -213,7 +228,8 @@ const Play = {
     } else {
       const u = this.unitS(this.sel.u);
       hint = !T || !Look.hasTargets(T) ? (u && u.weary ? 'Mustered this turn: it can act next turn (R5).' : u && u.sh ? 'Shackled: it can\'t act (R27).' : 'It has acted this turn.')
-        : T.eng.size ? 'Move, or engage an enemy (red). Hover a target for the clash preview.' : 'Move it, or use an action below.';
+        : (T.eng.size ? 'Move, or engage an enemy (red). Hover a target for the clash preview.' : 'Move it, or use an action below.')
+          + (T.moveUp.size ? (this.upMode ? ' It unveils where it stops (still one action).' : ' V: move and unveil in one action.') : '');
     }
     HUD.actions(hint, btns);
   },
@@ -401,6 +417,7 @@ const Play = {
     if (k === 'e' || k === 'E') return this.endTurn();
     if (k === '[' || k === ']') return this.cycleHand(k === ']' ? 1 : -1);
     const key = k.toUpperCase();
+    if (key === 'V') return this.toggleUp();
     if (this.T) { const b = this.T.buttons.find(x => x.key === key); if (b) return this.commit(b.act); }
   },
   moveCursor(dr, dc) {
@@ -436,7 +453,7 @@ const Play = {
       <tr><td>Arrows</td><td>move the cursor</td></tr><tr><td>Enter / Space</td><td>select, confirm</td></tr>
       <tr><td>Esc / right-click</td><td>cancel (Esc with nothing selected: menu)</td></tr><tr><td>Tab, Shift+Tab</td><td>next / previous card that can act</td></tr>
       <tr><td>1–5, [ ]</td><td>a card in your hand</td></tr><tr><td>L</td><td>your Leader</td></tr>
-      <tr><td>U / S / C</td><td>unveil / change stance / cast the selected card</td></tr><tr><td>1–9 (picking a square to engage from)</td><td>that square</td></tr>
+      <tr><td>U / S / C</td><td>unveil / change stance / cast the selected card</td></tr><tr><td>V</td><td>a veiled knight: its next move also unveils it (one action)</td></tr><tr><td>1–9 (picking a square to engage from)</td><td>that square</td></tr>
       <tr><td>E</td><td>end the turn</td></tr><tr><td>F</td><td>animation speed</td></tr>
       <tr><td>Space, click</td><td>skip an animation</td></tr><tr><td>Hold Shift</td><td>fast-forward</td></tr>
       <tr><td>Pad</td><td>D-pad cursor, A confirm, B cancel, Y end turn, LB / RB cycle cards, LT / RT hand, Start menu</td></tr></table>`, 'Close', null);
@@ -670,6 +687,12 @@ const Play = {
         return d(UI_T.floater * 0.4);
       }
       case 'unarm': B.patchUnit(e.u, { arc: -1 }); return 0;
+      case 'fizzle': {
+        HUD.log(line, 'fx');
+        const sq = e.u != null ? unitSq(e.u) : -1;
+        if (sq >= 0) { B.jolt(e.u, d(UI_T.stance) || 1); floatAt(sq, 'No effect', 'down'); }
+        return d(UI_T.floater * 0.45);
+      }
       case 'terrain': B.paintSq(e.sq, e.t, d(UI_T.terrain)); return d(UI_T.terrain * 0.4);
       case 'breach': HUD.log(line); B.paintSq(e.sq, T_OPEN, d(UI_T.terrain)); B.burst(e.sq, '#9a8a72', 14, 'shard', d(500) || 1); B.shake(3); return d(UI_T.terrain);
       case 'oath': {

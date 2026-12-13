@@ -22,7 +22,7 @@ export function trimHand(s, p, k) { const P = s.p[p]; while (P.hand.length > k) 
 export function act(s, a) { return R.apply(s, a); }
 // the actions a card on the board can take itself (an 'arm' action's u is its target, not its actor)
 export const actionsOf = (s, uid) => R.legal(s, s.active).filter(a => a.u === uid && a.t !== 'arm');
-export const destsOf = (s, uid) => [...actionsOf(s, uid).filter(a => a.t === 'move' && a.via == null).map(a => R.sqName(a.to))].sort();
+export const destsOf = (s, uid) => [...actionsOf(s, uid).filter(a => a.t === 'move' && a.via == null && !a.up).map(a => R.sqName(a.to))].sort();
 export const engagesOf = (s, uid) => [...actionsOf(s, uid).filter(a => a.t === 'move' && a.via != null).map(a => `${R.sqName(a.via)}>${R.sqName(a.to)}`)].sort();
 export const unitOn = (s, name) => R.unitAt(s, sq(name));
 export const endTurn = s => act(s, { t: 'end' }).state;

@@ -84,6 +84,42 @@ test('verb push: straight away from the source; Heavy stands firm; a card in the
   assert.equal(ev(r.events, 'clash').length, 0);
 });
 
+test('fizzle: an effect that does nothing says why; a veiled knight\'s reason stays hidden from its opponent', () => {
+  // Gale on a Heavy knight
+  let t = blank();
+  const hv = R.dev.place(t, 'bd_bruiser', P2, 'D4', { veiled: 0 });
+  let r = cast(t, R.dev.give(t, P1, 'ed_gale'), { tu: hv.id });
+  let f = ev(r.events, 'fizzle');
+  assert.equal(f.length, 1);
+  assert.equal(f[0].why, 'heavy');
+  assert.equal(f[0].u, hv.id);
+  // blocked by a card behind
+  let w = blank();
+  const bl = R.dev.place(w, 'td_marine', P2, 'D4', { veiled: 0 });
+  R.dev.place(w, 'td_marine', P2, 'D5');
+  r = cast(w, R.dev.give(w, P1, 'ed_gale'), { tu: bl.id });
+  assert.equal(ev(r.events, 'fizzle')[0].why, 'blocked');
+  // a veiled Heavy knight: the caster sees that nothing happened, not why (that would tell its trait)
+  let v = blank();
+  const vh = R.dev.place(v, 'bd_bruiser', P2, 'D4', { veiled: 1 });
+  r = cast(v, R.dev.give(v, P1, 'ed_gale'), { tu: vh.id });
+  const seen = ev(R.viewEvents(r.state, r.events, P1), 'fizzle'), owner = ev(R.viewEvents(r.state, r.events, P2), 'fizzle');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].why, undefined);
+  assert.equal(owner[0].why, 'heavy');
+  // a working push says nothing
+  let x = blank();
+  const m = R.dev.place(x, 'td_marine', P2, 'D4', { veiled: 0 });
+  r = cast(x, R.dev.give(x, P1, 'ed_gale'), { tu: m.id });
+  assert.equal(ev(r.events, 'fizzle').length, 0);
+  // and the sim (no events) is unchanged: the same final state with and without event objects
+  let y = blank(), z = blank();
+  const hy = R.dev.place(y, 'bd_bruiser', P2, 'D4', { veiled: 0 }), hz = R.dev.place(z, 'bd_bruiser', P2, 'D4', { veiled: 0 });
+  const gy = R.dev.give(y, P1, 'ed_gale'), gz = R.dev.give(z, P1, 'ed_gale');
+  R.step(y, { t: 'cast', iid: gy, tu: hy.id }, null); R.step(z, { t: 'cast', iid: gz, tu: hz.id }, []);
+  assert.equal(R.hash(y), R.hash(z));
+});
+
 test('verb draw: the owner draws n, never past the hand size', () => {
   let s = blank();
   trimHand(s, P1, 3);

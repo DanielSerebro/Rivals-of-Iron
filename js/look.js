@@ -46,7 +46,7 @@ const Look = (() => {
       const hidden = u.o !== me && u.v;
       const x = { id: u.id, o: u.o, sq: u.sq, k: hidden ? '?' : u.k, v: u.v ? 1 : 0, c: hidden ? -1 : u.c, st: hidden ? -1 : u.st,
         sh: !hidden && u.sh >= view.turn, arc: u.arc != null ? u.arc : -1, m: -1, ct: -1, mb: -1, cb: -1,
-        can: u.k === 'L' ? (u.o === me && leaderCan) : can.has(u.id), acted: !hidden && !!u.a, weary: !hidden && u.k === 'K' && u.mt === view.turn };
+        can: u.k === 'L' ? (u.o === me && leaderCan) : can.has(u.id), acted: !hidden && !!u.a, weary: !hidden && BAL.musterWeary && u.k === 'K' && u.mt === view.turn };
       if (!hidden && u.k === 'K') {
         const du = d.units[u.id], c = C()[u.c];
         x.m = Rules.stat(d, du, 0, du.sq, null, null); x.ct = Rules.stat(d, du, 1, du.sq, null, null);
@@ -69,9 +69,9 @@ const Look = (() => {
   /* ---------- targets of a selection ---------- */
   // sel: { kind: 'unit', u } | { kind: 'leader' } | { kind: 'hand', iid }
   // → { sq: Map(square → action or [engage actions]), eng: Map(target square → [actions by via]), unit: Map(unit id → action),
-  //     buttons: [{ key, label, act }], none: [action] (a card that needs no target: cast or nothing) }
+  //     moveUp: Map(square → a veiled knight's move-and-unveil), buttons: [{ key, label, act }], none: [action] (a card that needs no target: cast or nothing) }
   function targets(view, acts, sel) {
-    const T = { move: new Map(), eng: new Map(), place: new Map(), breach: new Map(), castSq: new Map(), unit: new Map(), buttons: [], trample: new Set() };
+    const T = { move: new Map(), moveUp: new Map(), eng: new Map(), place: new Map(), breach: new Map(), castSq: new Map(), unit: new Map(), buttons: [], trample: new Set() };
     if (!sel) return T;
     const hand = view.p[view.me].hand || [];
     const cardOf = iid => { const h = hand.find(x => x.iid === iid); return h ? h.card : -1; };
@@ -86,7 +86,7 @@ const Look = (() => {
       for (const a of acts) {
         if (a.u !== sel.u || a.t === 'arm') continue;
         if (a.t === 'move') {
-          if (a.via == null) T.move.set(a.to, a);
+          if (a.via == null) (a.up ? T.moveUp : T.move).set(a.to, a);
           else { if (!T.eng.has(a.to)) T.eng.set(a.to, []); T.eng.get(a.to).push(a); }
         } else if (a.t === 'breach') T.breach.set(a.sq, a);
         else if (a.t === 'unveil') T.buttons.push({ key: 'U', label: 'Unveil', act: a });
@@ -236,7 +236,7 @@ const Look = (() => {
   function cardLines(ci) {
     const c = C()[ci], out = [];
     if (c.k === 'K') {
-      if (c.charge) out.push('Charge: may act the turn it is mustered.');
+      if (c.charge) out.push('Charge: moves one extra square the turn it is mustered.');
       for (const f of c.fx) out.push(fxText(f, 'K'));
     } else if (c.k === 'S') {
       out.push(TRIG[c.trigger] + (c.any ? ' On either turn.' : '') + (c.lasting ? ' Lasting: stays, springs once a turn.' : ''));
@@ -295,6 +295,13 @@ const Look = (() => {
       case 'breach': return `${sqn(e.sq)} is breached`;
       case 'oath': return `Oath: ${OATHS[e.oath].name}`;
       case 'raise': return `A fallen knight rises on ${sqn(e.sq)}`;
+      case 'fizzle': {
+        const who = e.u != null ? un(e.u) : null;
+        const why = { heavy: `${who} is Heavy and can't be pushed`, blocked: `${who} has nowhere to be pushed`, bulwark: `Bulwark: ${who} is untouched`,
+          wraith: `${who} is a Wraith and can't be Shackled`, strong: `${who} is too strong to destroy`, full: 'The hand is already full',
+          none: e.do === 'raise' ? 'No fallen knight can rise' : 'No card in reach', gone: 'Its target is gone' }[e.why];
+        return 'Nothing happens' + (why ? `. ${why}` : '');
+      }
       case 'check': return `${W(e.p)} ${vb(e.p, 'are', 'is')} in check!`;
       case 'timeout': return `${W(e.p)} ran out of time`;
       case 'over': return e.winner === 2 ? 'A draw' : `${W(e.winner)} ${vb(e.winner, 'win')}`;

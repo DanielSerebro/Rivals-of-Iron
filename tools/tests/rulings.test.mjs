@@ -63,16 +63,29 @@ test('R4 the Leader musters once and moves once, in either order; the ring follo
   assert.ok(!R.legal(t, P1).some(a => a.t === 'muster'));
 });
 
-test('R5 muster weariness: no action on the turn mustered, unless Charge', () => {
+test('R5 a card acts the turn it is played; Charge moves one extra square that turn', () => {
   let s = blank();
   s.p[P1].cmd = 12;
   s = act(s, { t: 'muster', iid: R.dev.give(s, P1, 'td_marine'), sq: sq('C2') }).state;
-  assert.equal(actionsOf(s, unitOn(s, 'C2').id).length, 0);
-  s = endTurn(endTurn(s));
-  assert.ok(actionsOf(s, unitOn(s, 'C2').id).length > 0, 'free on its next turn');
+  const k = unitOn(s, 'C2');
+  assert.ok(actionsOf(s, k.id).length > 0, 'acts at once');
+  assert.ok(destsOf(s, k.id).includes('C3') && !destsOf(s, k.id).includes('C4'), 'one step, as usual');
+  s = act(s, { t: 'move', u: k.id, to: sq('C3') }).state;
+  assert.equal(actionsOf(s, k.id).length, 0, 'still one action');
+  // Charge: one extra square on the turn it's mustered only
   let t = blank(); t.p[P1].cmd = 12;
   t = act(t, { t: 'muster', iid: R.dev.give(t, P1, 'td_raider'), sq: sq('C2') }).state;
-  assert.ok(actionsOf(t, unitOn(t, 'C2').id).length > 0, 'Charge acts at once');
+  const r = unitOn(t, 'C2');
+  assert.ok(destsOf(t, r.id).includes('C4'), 'two steps the turn it is mustered');
+  t = endTurn(endTurn(t));
+  assert.ok(!destsOf(t, r.id).includes('C4'), 'one step after that');
+  // BAL.musterWeary brings back the old rule (for the sim)
+  BAL.musterWeary = true;
+  try {
+    let w = blank(); w.p[P1].cmd = 12;
+    w = act(w, { t: 'muster', iid: R.dev.give(w, P1, 'td_marine'), sq: sq('C2') }).state;
+    assert.equal(actionsOf(w, unitOn(w, 'C2').id).length, 0);
+  } finally { BAL.musterWeary = false; }
 });
 
 test('R6 unveiling by choice is the action; being engaged unveils for free', () => {
@@ -81,6 +94,18 @@ test('R6 unveiling by choice is the action; being engaged unveils for free', () 
   s = act(s, { t: 'unveil', u: k.id }).state;
   assert.equal(s.units[k.id].v, 0);
   assert.equal(actionsOf(s, k.id).length, 0);
+  // move and unveil where it stops: one action
+  let m = blank();
+  const mk = R.dev.place(m, 'td_marine', P1, 'C3');
+  const mv = R.legal(m, P1).find(a => a.t === 'move' && a.u === mk.id && a.to === sq('C4') && a.up);
+  assert.ok(mv, 'offered to a veiled knight');
+  const mr = act(m, mv);
+  assert.equal(R.sqName(mr.state.units[mk.id].sq), 'C4');
+  assert.equal(mr.state.units[mk.id].v, 0);
+  assert.deepEqual([...mr.events].filter(e => e.e === 'move' || e.e === 'unveil').map(e => e.e), ['move', 'unveil']);
+  assert.ok(!ev(mr.events, 'unveil')[0].free, 'unveiled by choice');
+  assert.equal(actionsOf(mr.state, mk.id).length, 0, 'that was its one action');
+  assert.ok(!R.legal(mr.state, P1).some(a => a.up), 'not offered once revealed');
   // P2's veiled Counter-stance knight is engaged and survives: unveiled for free, its action still there on its turn
   let w = blank();
   const a2 = R.dev.place(w, 'pl_levy', P1, 'C3', { veiled: 0 });           // Might 5
@@ -434,7 +459,7 @@ test('R24 Edicts: cast from hand in your own turn; set veiled and cast later by 
   const foe = R.dev.place(t, 'td_marine', P2, 'C5', { veiled: 0 });
   r = act(t, { t: 'set', iid: R.dev.give(t, P1, 'ed_shackles'), sq: sq('C2') });
   const ed = R.unitAt(r.state, sq('C2'));
-  assert.ok(!R.legal(r.state, P1).some(a => a.t === 'cast' && a.u === ed.id), 'not the turn it was set');
+  assert.ok(R.legal(r.state, P1).some(a => a.t === 'cast' && a.u === ed.id), 'a set Edict can be cast the turn it was set (R5)');
   t = endTurn(endTurn(r.state));
   const c = R.legal(t, P1).find(a => a.t === 'cast' && a.u === ed.id && a.tu === foe.id);
   assert.ok(c);

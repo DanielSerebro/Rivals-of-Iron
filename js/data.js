@@ -32,6 +32,8 @@ const BAL = {
   moveWinged: 2,          // flies over cards and Ramparts
   homeMove: 1,            // + move for a revealed knight standing on its home domain
   moveCap: 3,
+  chargeMove: 1,          // Charge: + move on the turn the knight is mustered (still capped by moveCap)
+  musterWeary: false,     // R5 before WP4's change: true = a card can't act the turn it's played (sim comparison only)
   leaderMove: 1,
   // clash
   terrain: 5,             // home terrain +, hindering terrain −
@@ -191,8 +193,8 @@ const RULINGS = [
   { id: 'R2', q: 'Who goes first', a: 'Decided at random. The first player gets no Command gain on turn 1 (starts on 4). The second player starts on 5 (BAL.secondCommand).' },
   { id: 'R3', q: 'One action per card per turn', a: 'A knight, Snare or set Edict on the board can do one thing a turn: move (an Engage is a move), unveil, or change stance.' },
   { id: 'R4', q: 'The Leader', a: 'The Leader may muster once and move once each turn, in either order. The Muster ring is wherever the Leader stands at the moment of mustering.' },
-  { id: 'R5', q: 'Muster weariness', a: 'A knight can\'t act on the turn it was mustered, unless it has the Charge ability.' },
-  { id: 'R6', q: 'Unveiling', a: 'Unveiling by choice is the card\'s action. Being engaged, Scout\'s Eye or an effect unveils it for free and doesn\'t use its action.' },
+  { id: 'R5', q: 'Acting the turn it is played', a: 'A card played from the hand (mustered or set) can take its one action the same turn. A Charge knight moves one extra square that turn.' },
+  { id: 'R6', q: 'Unveiling', a: 'Unveiling by choice is the card\'s action: on its own, or where a veiled knight stops after a move (move and unveil are one action). Being engaged, Scout\'s Eye or an effect unveils it for free and doesn\'t use its action.' },
   { id: 'R7', q: 'Paths', a: 'Movement goes one square at a time, orthogonally; no diagonal movement. A card can\'t pass through any other card. Winged knights fly over cards and Ramparts but must end on a square they could stand on.' },
   { id: 'R8', q: 'Engaging mid-move', a: 'Moving into an enemy ends the move and starts the clash. A Mounted knight may move 1 and then engage with its second step.' },
   { id: 'R9', q: 'Your own cards', a: 'A knight can\'t end on a friendly card. Only the Leader can step onto its own card, which sends that card to the Barrow; the game asks first.' },

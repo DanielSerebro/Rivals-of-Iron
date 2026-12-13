@@ -242,7 +242,8 @@ const Rules = (() => {
   const unitAt = (s, sq) => { const id = s.board[sq]; return id >= 0 ? s.units[id] : null; };
   const alive = (s, u) => !!u && s.units[u.id] === u;
   const shackled = (s, u) => u.sh >= s.turn;
-  const canAct = (s, u) => !u.a && !shackled(s, u) && (u.mt !== s.turn || C[u.c].charge);
+  // R5: a card may act the turn it's played (BAL.musterWeary brings back the old weariness, for the sim)
+  const canAct = (s, u) => !u.a && !shackled(s, u) && (!BAL.musterWeary || u.mt !== s.turn);
   const OM = (s, p) => C[s.units[s.p[p].leader].c].om;      // the Oaths player p's Leader swears
   // traits with Arms' grants
   const trOf = (s, u) => C[u.c].tr | (u.ar >= 0 ? C[s.cards[u.ar]].gtr : 0);
@@ -322,6 +323,7 @@ const Rules = (() => {
     let r = isFlyer(s, u) ? BAL.moveWinged : isMounted(s, u) ? BAL.moveMounted : BAL.moveFoot;
     if (!u.v && c.dom >= 0 && c.dom === s.terrain[u.sq]) r += BAL.homeMove;   // veiled knights never get the terrain move bonus
     if ((OM(s, u.o).march & c.km) && inRange(s, u.o, u.sq)) r += BAL.march;  // Forced March
+    if (c.charge && u.mt === s.turn) r += BAL.chargeMove;                        // Charge: + move the turn it's mustered
     return r > BAL.moveCap ? BAL.moveCap : r;
   }
 
@@ -458,6 +460,7 @@ const Rules = (() => {
 
   /* ---------- legal actions ---------- */
   // Actions: { t: 'muster'|'set', iid, sq } { t: 'lmove', sq } { t: 'move', u, to, via } (via ≥ 0: an Engage from that square)
+  //          { t: 'move', u, to, up: 1 } (a veiled knight moves, then unveils where it stops: one action)
   //          { t: 'unveil', u } { t: 'stance', u } { t: 'breach', u, sq } { t: 'end' }
   //          { t: 'cast', iid | u, tu?, tsq? } (an Edict from hand, or a set one by unveiling it; tu / tsq: its chosen target)
   //          { t: 'arm', iid, u } (Arms from hand onto a friendly knight in Banner range)
@@ -509,7 +512,10 @@ const Rules = (() => {
     for (const u of s.units) {
       if (!u || u.o !== p || u.k === 'L' || !canAct(s, u)) continue;
       if (u.k === 'K') {
+        const m0 = out.length;
         knightMoves(s, u, out);
+        // R6: a veiled knight may move and unveil where it stops, as one action (an engage unveils anyway)
+        if (u.v) for (let i = m0, m1 = out.length; i < m1; i++) if (out[i].via == null) out.push({ t: 'move', u: u.id, to: out[i].to, up: 1 });
         if (u.v) out.push({ t: 'unveil', u: u.id });
         out.push({ t: 'stance', u: u.id });
         if (trOf(s, u) & TR_SIEGE) for (const nb of g.orth[u.sq]) if (s.terrain[nb] === T_RAMPART) out.push({ t: 'breach', u: u.id, sq: nb });
@@ -551,7 +557,7 @@ const Rules = (() => {
       case 'cast':
         if (opt(a.tu) !== opt(b.tu) || opt(a.tsq) !== opt(b.tsq)) return false;
         return a.iid != null ? b.iid != null && s.cards[a.iid] === s.cards[b.iid] : a.u === b.u;
-      default: return a.u === b.u && a.to === b.to && opt(a.via) === opt(b.via) && a.sq === b.sq;
+      default: return a.u === b.u && a.to === b.to && opt(a.via) === opt(b.via) && a.sq === b.sq && !a.up === !b.up;
     }
   }
   function isLegal(s, a) {
@@ -599,7 +605,7 @@ const Rules = (() => {
       case 'lmove': leaderMove(s, P, a.sq, ev); break;
       case 'move': {
         const u = s.units[a.u];
-        if (u.k === 'K') moveKnight(s, u, a.to, a.via == null ? -1 : a.via, ev);
+        if (u.k === 'K') { moveKnight(s, u, a.to, a.via == null ? -1 : a.via, ev); if (a.up && alive(s, u)) unveilFree(s, u, ev, null, 1); }
         else { u.a = 1; const from = u.sq; place(s, u, a.to); if (ev) ev.push({ e: 'move', u: u.id, path: [from, a.to] }); stepped(s, u, from, ev); }
         break;
       }
@@ -698,8 +704,8 @@ const Rules = (() => {
   function resolveFx(s, fx, src, srcSq, o, other, chosen, chosenSq, kind, ev) {
     const n = s.n;
     switch (fx.do) {
-      case 'draw': { const P = s.p[o], k = Math.min(fx.n, BAL.hand - P.hand.length); if (k > 0) draw(s, o, k, ev); return; }
-      case 'raise': raise(s, o, fx.n, src ? src.iid : -1, ev); return;
+      case 'draw': { const P = s.p[o], k = Math.min(fx.n, BAL.hand - P.hand.length); if (k > 0) draw(s, o, k, ev); else if (ev) ev.push({ e: 'fizzle', do: 'draw', why: 'full' }); return; }
+      case 'raise': if (!raise(s, o, fx.n, src ? src.iid : -1, ev) && ev) ev.push({ e: 'fizzle', do: 'raise', why: 'none' }); return;
       case 'terrain': {
         const center = kind === 'E' ? chosenSq : srcSq;
         if (center < 0) return;
@@ -729,9 +735,11 @@ const Rules = (() => {
         break;
       }
     }
+    // nothing to act on: the chosen or triggering card is gone, or no card in reach (events only, so the sim pays nothing)
+    if (!tg.length && ev) ev.push({ e: 'fizzle', do: fx.do, why: fx.target === 'foes' || fx.target === 'allies' ? 'none' : 'gone' });
     for (const w of tg) {
       if (!alive(s, w)) continue;
-      if (kind !== 'K' && immune(s, w, o)) continue;
+      if (kind !== 'K' && immune(s, w, o)) { if (ev) ev.push({ e: 'fizzle', u: w.id, do: fx.do, why: 'bulwark' }); continue; }
       switch (fx.do) {
         case 'buff': {
           if (w.k !== 'K') break;
@@ -750,13 +758,13 @@ const Rules = (() => {
           const away = kind === 'E' ? s.units[s.p[o].leader].sq : srcSq;
           for (let k = 0; k < fx.n && alive(s, w); k++) {
             const from = w.sq;
-            if (!pushAway(s, w, away, ev)) break;
+            if (!pushAway(s, w, away, ev)) { if (!k && ev) ev.push({ e: 'fizzle', u: w.id, do: 'push', why: trOf(s, w) & TR_HEAVY ? 'heavy' : 'blocked' }); break; }
             if (alive(s, w)) stepped(s, w, from, ev);
           }
           break;
         }
         case 'destroy':
-          if (fx.max >= 0 && w.k === 'K' && stat(s, w, 0, w.sq, null, null) > fx.max) break;
+          if (fx.max >= 0 && w.k === 'K' && stat(s, w, 0, w.sq, null, null) > fx.max) { if (ev) ev.push({ e: 'fizzle', u: w.id, do: 'destroy', why: 'strong' }); break; }
           fall(s, w, 'effect', ev, src);
           break;
         case 'unveil': unveilFree(s, w, ev, null, 0); break;
@@ -766,7 +774,7 @@ const Rules = (() => {
   }
   // R27: "Shackled n turns" lasts until the end of its owner's nth next turn; Wraiths are immune
   function shackle(s, w, turns, ev) {
-    if (trOf(s, w) & TR_WRAITH) return;
+    if (trOf(s, w) & TR_WRAITH) { if (ev) ev.push({ e: 'fizzle', u: w.id, do: 'shackle', why: 'wraith' }); return; }
     const until = (w.o === s.active ? s.turn + 2 : s.turn + 1) + 2 * (turns - 1);
     if (until > w.sh) w.sh = until;
     if (ev) ev.push({ e: 'shackle', u: w.id, until: w.sh });
@@ -782,13 +790,13 @@ const Rules = (() => {
   // the owner's latest knight in the Barrow with Command ≤ max comes back veiled into the Muster ring (first empty square in R30 order)
   function raise(s, p, max, exclude, ev) {
     const P = s.p[p];
-    if (knightCount(s, p) >= BAL.fieldKnights) return;
+    if (knightCount(s, p) >= BAL.fieldKnights) return false;
     let bi = -1;
     for (let i = P.barrow.length - 1; i >= 0; i--) {
       const iid = P.barrow[i], c = C[s.cards[iid]];
       if (c.k === 'K' && c.cmd <= max && iid !== exclude) { bi = i; break; }
     }
-    if (bi < 0) return;
+    if (bi < 0) return false;
     const L = s.units[P.leader];
     let best = -1, bk = Infinity;
     for (const sq of geo(s.n).ring[L.sq]) {
@@ -796,10 +804,12 @@ const Rules = (() => {
       const k = readKey(sq, p, s.n);
       if (k < bk) { bk = k; best = sq; }
     }
-    if (best < 0) return;
+    if (best < 0) return false;
     const iid = P.barrow.splice(bi, 1)[0], ci = s.cards[iid];
     const u = newUnit(s, iid, ci, p, best, 'K', 1, s.turn);
+    if (s.active === p) u.a = 1;           // reading 28: a raised knight is wearied (no action the turn it rises)
     if (ev) ev.push({ e: 'raise', u: u.id, p, sq: best, card: ci });
+    return true;
   }
 
   /* ---------- Edicts (R24) ---------- */
@@ -1064,6 +1074,7 @@ const Rules = (() => {
       else if (e.e === 'stance' && hidden(e.u)) out.push({ e: 'acted', u: e.u });
       else if (e.e === 'effect' && hidden(e.src)) out.push({ e: 'effect', src: e.src });       // a veiled card's muster effect
       else if (e.e === 'buff' && hidden(e.u)) out.push({ e: 'buff', u: e.u });
+      else if (e.e === 'fizzle' && e.u != null && hidden(e.u)) out.push({ e: 'fizzle', u: e.u, do: e.do });   // why would tell its traits or domain
       else out.push(e);
     }
     return out;
